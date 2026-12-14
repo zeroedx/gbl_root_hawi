@@ -1,6 +1,6 @@
 id=gbl_root_hawi
-name=伪回锁
+name=小米 18 系列伪回锁
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=zaomi
-description=修补目标槽 UefiSecApp，更新 qmcs 菜单和 persist/efisp 启动文件
+description=面向小米 18 系列的 Hawi 启动链伪回锁模块
