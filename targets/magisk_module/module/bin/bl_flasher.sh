@@ -27,7 +27,7 @@ hawi_error() {
   return 1
 }
 hawi_current() { case "$(getprop ro.boot.slot_suffix)" in _a) echo _a ;; _b) echo _b ;; *) return 1 ;; esac }
-hawi_platform() { gbl_platform hawi; }
+hawi_platform() { gbl_xiaomi_device; }
 
 hawi_is_installed() { [ -s "$HAWI_DEST/boot.efi" ] && { [ -s "$HAWI_MENU/EFI/Boot/bds.efi" ] || [ -s "$HAWI_MENU/EFI/Boot/BootMenu.efi" ]; }; }
 hawi_node() {
