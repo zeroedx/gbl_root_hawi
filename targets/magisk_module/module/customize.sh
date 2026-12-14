@@ -3,7 +3,7 @@
 umask 077
 . "$MODPATH/bin/operation_lock.sh" || abort "Missing operation lock"
 . "$MODPATH/bin/device_check.sh" || abort "Missing device checks"
-gbl_platform hawi >/dev/null || abort "Unsupported chipset platform"
+gbl_xiaomi_device >/dev/null || abort "Unsupported device: Xiaomi brand and supported chipset required"
 efi_operation_acquire || abort "Another boot component operation is running"
 trap efi_operation_release EXIT
 
@@ -70,19 +70,13 @@ if [ "$LANG" = zh ]; then
   T_MENU="====================================="
   T_VERIFY="- 正在验证芯片平台"
   T_DEVICE_OK="- 芯片平台验证完成："
-  T_DEVICE_FAIL="不支持此芯片平台"
+  T_DEVICE_FAIL="不支持此设备：仅限小米品牌及目标芯片平台"
   T_PERM="- 正在设置权限"
   T_REQUIREMENTS="确保你的内核没有 Baseband Guard，请尽量解锁设备 BL 使用"
-  T_SOC="适用芯片平台：骁龙 8 Elite Gen 6 / 骁龙 8 Elite Extreme Gen 6"
+  T_SOC="目标芯片平台：SM8950 / SM8975（具体机型与固件仍需验证）"
   T_FIRST_STAGE_ASK="是否修补 first-stage（init_boot）？"
   T_FIRST_STAGE_RUN="- 正在修补当前槽位 first-stage..."
   T_FIRST_STAGE_DONE="first-stage 修补完成"
-  T_OPT_ASK="是否启用 oplus_secure_guard_new（vendor_boot）？仅限一加设备。"
-  T_OPT_YES="音量上 = 启用修补"
-  T_OPT_NO="音量下 = 跳过修补"
-  T_OPT_RUN="- 开始屏蔽当前槽位 oplus_secure_guard_new（vendor_boot）..."
-  T_OPT_DONE="oplus_secure_guard_new（vendor_boot）屏蔽完成"
-  T_OPT_SKIP="已跳过额外修补步骤"
   T_CHOICE="请选择是否第一次安装伪回锁"
   T_YES="音量上 = 是，安装本槽入口和共享启动文件"
   T_NO="音量下 = 否，只安装 OTA 更新模块"
@@ -99,19 +93,13 @@ else
   T_MENU="====================================="
   T_VERIFY="- Verifying chipset platform"
   T_DEVICE_OK="- Chipset platform verified:"
-  T_DEVICE_FAIL="Unsupported chipset platform"
+  T_DEVICE_FAIL="Unsupported device: Xiaomi brand and target chipset required"
   T_PERM="- Setting permissions"
   T_REQUIREMENTS="Ensure your kernel has no Baseband Guard; use an unlocked bootloader whenever possible"
-  T_SOC="Chipset platforms: Snapdragon 8 Elite Gen 6 / Snapdragon 8 Elite Extreme Gen 6"
+  T_SOC="Target SoCs: SM8950 / SM8975 (device and firmware compatibility still requires validation)"
   T_FIRST_STAGE_ASK="Patch first-stage (init_boot)?"
   T_FIRST_STAGE_RUN="- Patching first-stage in the current slot..."
   T_FIRST_STAGE_DONE="First-stage patch completed"
-  T_OPT_ASK="Enable oplus_secure_guard_new (vendor_boot)? OnePlus devices only."
-  T_OPT_YES="Vol+ = Enable patch"
-  T_OPT_NO="Vol- = Skip patch"
-  T_OPT_RUN="- Blocking oplus_secure_guard_new (vendor_boot) in the current slot..."
-  T_OPT_DONE="oplus_secure_guard_new (vendor_boot) blocked"
-  T_OPT_SKIP="Extra patch skipped"
   T_CHOICE="Is this your first installation?"
   T_YES="Vol+ = YES: install the current-slot entry and shared boot files"
   T_NO="Vol- = NO: install the OTA update module only"
@@ -164,17 +152,6 @@ while true; do
   down) break ;;
   esac
 done
-
-ui_print "$T_OPT_ASK"
-ui_print "$T_OPT_YES"
-ui_print "$T_OPT_NO"
-if [ "$(wait_volume_key)" = up ]; then
-  ui_print "$T_OPT_RUN (${current_slot#_})"
-  run_install_step sh "$MODPATH/bin/bl_flasher.sh" patch vendor_boot=1 || show_patch_failure
-  ui_print "$T_OPT_DONE"
-else
-  ui_print "$T_OPT_SKIP"
-fi
 
 ui_print ""
 ui_print "$T_MENU"
