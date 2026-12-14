@@ -23,6 +23,19 @@ jobs:
           find targets/magisk_module/module -type f -name '*.sh' -print0 | while IFS= read -r -d '' script; do
             bash -n "$script"
           done
+      - name: Check WebUI JavaScript
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          source = pathlib.Path("targets/magisk_module/module/webroot/index.html").read_text()
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", source, re.S)
+          if not scripts:
+              raise SystemExit("No inline WebUI script found")
+          for index, script in enumerate(scripts):
+              pathlib.Path(f"/tmp/webui-{index}.js").write_text(script)
+          PY
+          for script in /tmp/webui-*.js; do node --check "$script"; done
       - name: Build BDS and EFI tools
         run: make -C submodules/uefi build tools
       - name: Build Android module
