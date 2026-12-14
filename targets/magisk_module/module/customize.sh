@@ -75,6 +75,8 @@ if [ "$LANG" = zh ]; then
   T_REQUIREMENTS="确保你的内核没有 Baseband Guard，请尽量解锁设备 BL 使用"
   T_SOC="目标芯片平台：SM8950 / SM8975（具体机型与固件仍需验证）"
   T_FIRST_STAGE_ASK="是否修补 first-stage（init_boot）？"
+  T_FIRST_STAGE_YES="音量上 = 修补"
+  T_FIRST_STAGE_NO="音量下 = 跳过"
   T_FIRST_STAGE_RUN="- 正在修补当前槽位 first-stage..."
   T_FIRST_STAGE_DONE="first-stage 修补完成"
   T_CHOICE="请选择是否第一次安装伪回锁"
@@ -98,6 +100,8 @@ else
   T_REQUIREMENTS="Ensure your kernel has no Baseband Guard; use an unlocked bootloader whenever possible"
   T_SOC="Target SoCs: SM8950 / SM8975 (device and firmware compatibility still requires validation)"
   T_FIRST_STAGE_ASK="Patch first-stage (init_boot)?"
+  T_FIRST_STAGE_YES="Vol+ = Patch"
+  T_FIRST_STAGE_NO="Vol- = Skip"
   T_FIRST_STAGE_RUN="- Patching first-stage in the current slot..."
   T_FIRST_STAGE_DONE="First-stage patch completed"
   T_CHOICE="Is this your first installation?"
@@ -138,8 +142,8 @@ ui_print ""
 
 ui_print ""
 ui_print "$T_FIRST_STAGE_ASK"
-ui_print "$T_OPT_YES"
-ui_print "$T_OPT_NO"
+ui_print "$T_FIRST_STAGE_YES"
+ui_print "$T_FIRST_STAGE_NO"
 while true; do
   first_stage_key=$(read_volume_key)
   case "$first_stage_key" in
