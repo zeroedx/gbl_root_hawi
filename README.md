@@ -4,13 +4,15 @@ A Xiaomi 18-series-focused Fake Relock module based on the Hawi boot chain. This
 
 ## Target scope
 
-- Target SoCs: SM8950 / SM8975.
-- Target vendor: Xiaomi.
+- Xiaomi 18 (`venice`): SM8950.
+- Xiaomi 18 Pro (`hongkong`): SM8950.
+- Xiaomi 18 Pro Max (`madrid`): SM8975.
+- Xiaomi 18 Fold (`lhasa`) uses Xiaomi XRING O3 and is outside this project's scope.
 - Output: Android arm64 module for KernelSU, Magisk, and APatch.
 - No Windows, Linux, or standalone Android host-toolkit packages are produced.
-- Matching SoC and vendor do not guarantee device compatibility. Each model, firmware build, partition layout, and UEFI security state must be validated separately.
+- The module checks vendor, SoC, and device codename. Regional firmware, partition layouts, and UEFI security state still require separate validation.
 
-Adaptation status: module-only build and Xiaomi vendor preflight are in progress. Devices and firmware not explicitly validated must be treated as unsupported.
+Adaptation status: module-only packaging and the Xiaomi 18 codename allowlist are in place. Real-device boot-chain validation is still pending. Do not perform partition writes on daily-use devices before that validation is complete.
 
 ## Boot chain
 
