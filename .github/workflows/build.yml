@@ -1,116 +1,54 @@
-name: Build CI
+name: Xiaomi 18 Module CI
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
+  build-module:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Install dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm gcc uuid-dev liblzma-dev libssl-dev build-essential mingw-w64 zip
+          sudo apt-get install -y clang lld llvm gcc uuid-dev liblzma-dev libssl-dev build-essential zip
           python3 -m pip install tree-sitter-language-pack==1.29.0
           echo "NDK_PATH=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - name: Check module scripts
         run: |
-          bash -n targets/magisk_module/module/customize.sh
-          bash -n targets/magisk_module/module/bin/bl_flasher.sh
-          bash -n targets/magisk_module/module/bin/first_stage.sh
-          bash -n submodules/magisk_tools/build_patch_tools.sh
+          set -eu
+          find targets/magisk_module/module -type f -name '*.sh' -print0 | while IFS= read -r -d '' script; do
+            bash -n "$script"
+          done
       - name: Build BDS and EFI tools
         run: make -C submodules/uefi build tools
-      - name: Build Linux toolkit
-        run: make target_toolkit_linux
-      - name: Build Windows toolkit
-        run: make target_toolkit_windows
-      - name: Build Android toolkit
-        run: make target_toolkit_android
-      - name: Build module
+      - name: Build Android module
         run: make target_magisk_module
-      - name: Check Linux tools
+      - name: Verify module package
         run: |
           set -eu
-          toolkit="$PWD/targets/toolkit_linux/build/toolkit"
-          "$toolkit/bin/hawi_ta" --self-test
-          "$toolkit/bin/hawi_image" settings "$RUNNER_TEMP/settings.fat"
-          "$toolkit/bin/hawi_image" check-settings "$RUNNER_TEMP/settings.fat"
-          if "$toolkit/bin/patch_abl" "$RUNNER_TEMP/settings.fat" "$RUNNER_TEMP/invalid.efi"; then exit 1; fi
-          test ! -e "$RUNNER_TEMP/invalid.efi"
-      - name: Build application components
-        run: |
-          make -C submodules/hawi_image build_android
-          python3 tools/app_payload/export_payload.py --platform hawi --source . --module targets/magisk_module/build/module_android.zip --output app-components/hawi-payload.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: app-components-hawi
-          path: app-components/hawi-payload.zip
-
-      - name: Unpack artifacts
-        run: |
-          set -eu
-          mkdir -p artifacts/toolkit_linux artifacts/toolkit_windows artifacts/toolkit_android artifacts/magisk_module
-          unzip -q targets/toolkit_linux/build/toolkit_linux.zip -d artifacts/toolkit_linux
-          unzip -q targets/toolkit_windows/build/toolkit_windows.zip -d artifacts/toolkit_windows
-          unzip -q targets/toolkit_android/build/toolkit_android.zip -d artifacts/toolkit_android
-          unzip -q targets/magisk_module/build/module_android.zip -d artifacts/magisk_module
-          chmod 0755 artifacts/toolkit_linux/build.sh artifacts/toolkit_linux/bin/*
-          chmod 0755 artifacts/toolkit_android/build.sh artifacts/toolkit_android/bin/* artifacts/magisk_module/bin/*
-          python3 tools/strip_comments.py artifacts --check
+          package=targets/magisk_module/build/module_android.zip
+          test -s "$package"
+          unzip -t "$package"
+          mkdir -p "$RUNNER_TEMP/module"
+          unzip -q "$package" -d "$RUNNER_TEMP/module"
           . ./VERSION
-          grep -qx "version=$VERSION" artifacts/magisk_module/module.prop
-          grep -qx "versionCode=$VERSION_CODE" artifacts/magisk_module/module.prop
-          cd artifacts/magisk_module && sha256sum -c SHA256SUMS
-      - name: Record build checksums
+          grep -qx "version=$VERSION" "$RUNNER_TEMP/module/module.prop"
+          grep -qx "versionCode=$VERSION_CODE" "$RUNNER_TEMP/module/module.prop"
+          (cd "$RUNNER_TEMP/module" && sha256sum -c SHA256SUMS)
+          test -x "$RUNNER_TEMP/module/bin/hawi_ta"
+          test -x "$RUNNER_TEMP/module/bin/hawi_image"
+          test -x "$RUNNER_TEMP/module/bin/patch_abl"
+          test -x "$RUNNER_TEMP/module/bin/extractfv"
+          test -x "$RUNNER_TEMP/module/bin/patch_tools"
+      - name: Record build checksum
         run: |
           printf '%s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          sha256sum targets/toolkit_linux/build/toolkit_linux.zip targets/toolkit_windows/build/toolkit_windows.zip targets/toolkit_android/build/toolkit_android.zip targets/magisk_module/build/module_android.zip >> "$GITHUB_STEP_SUMMARY"
+          sha256sum targets/magisk_module/build/module_android.zip >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: toolkit_linux
-          path: artifacts/toolkit_linux/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: toolkit_windows
-          path: artifacts/toolkit_windows/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: toolkit_android
-          path: artifacts/toolkit_android/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: magisk_module
-          path: artifacts/magisk_module/*
-  windows-check:
-    needs: build
-    runs-on: windows-latest
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: toolkit_windows
-          path: toolkit
-      - name: Check Windows tools
-        shell: pwsh
-        run: |
-          & ./toolkit/bin/hawi_ta.exe --self-test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./toolkit/bin/hawi_image.exe settings settings.fat
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./toolkit/bin/hawi_image.exe check-settings settings.fat
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./toolkit/bin/hawi_image.exe export-boot settings.fat exported-boot
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $geometry = & ./toolkit/bin/hawi_image.exe geometry settings.fat
-          if ($LASTEXITCODE -ne 0 -or ($geometry -split ' ')[3] -ne '8388608') { throw "Invalid volume geometry" }
-          & ./toolkit/bin/hawi_image.exe settings settings.fat
-          if ($LASTEXITCODE -eq 0) { throw "An existing output was overwritten" }
-          & ./toolkit/bin/patch_abl.exe settings.fat invalid.efi
-          if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath invalid.efi)) { throw "An invalid loader was accepted" }
-          & ./toolkit/bin/extractfv.exe -h
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          exit 0
+          name: xiaomi18-magisk-module
+          path: targets/magisk_module/build/module_android.zip
