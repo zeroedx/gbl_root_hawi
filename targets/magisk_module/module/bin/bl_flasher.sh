@@ -269,8 +269,6 @@ if [ "$LANG" = "zh" ]; then
   TEXT_PATCH_START="分区修补任务运行中"
   TEXT_PATCH_FIRST_STAGE_START="修补 first-stage（init_boot）"
   TEXT_PATCH_FIRST_STAGE_DONE="first-stage 修补完成"
-  TEXT_PATCH_VENDORBOOT_START="屏蔽 oplus_secure_guard_new（vendor_boot）"
-  TEXT_PATCH_VENDORBOOT_DONE="oplus_secure_guard_new（vendor_boot）屏蔽完成"
   TEXT_PATCH_DEBUG_SAVE="调试模式：跳过实际刷写"
   TEXT_PATCH_NO_SELECTED="未勾选任何需要修补的分区"
   TEXT_PATCH_ERR="分区修补出错"
@@ -296,8 +294,6 @@ else
   TEXT_PATCH_START="Partition patch task running"
   TEXT_PATCH_FIRST_STAGE_START="Patch first-stage (init_boot)"
   TEXT_PATCH_FIRST_STAGE_DONE="First-stage patched"
-  TEXT_PATCH_VENDORBOOT_START="Block oplus_secure_guard_new (vendor_boot)"
-  TEXT_PATCH_VENDORBOOT_DONE="oplus_secure_guard_new (vendor_boot) blocked"
   TEXT_PATCH_DEBUG_SAVE="Debug mode: skip actual flash"
   TEXT_PATCH_NO_SELECTED="No partition selected for patching"
   TEXT_PATCH_ERR="Partition patch error"
@@ -465,7 +461,7 @@ validate_patch_args() (
     *) item=$remaining; remaining="" ;;
     esac
     case "$item" in
-    '' | first_stage=0 | first_stage=1 | vendor_boot=0 | vendor_boot=1 | debug=0 | debug=1 | qmcs=0 | qmcs=1) ;;
+    '' | first_stage=0 | first_stage=1 | debug=0 | debug=1 | qmcs=0 | qmcs=1) ;;
     *) write_log 'Unsupported patch option'; return 1 ;;
     esac
   done
@@ -476,23 +472,16 @@ exec_patch_by_args() (
   slot_override="$2"
   validate_patch_args "$arg_str" || return 1
   hawi_platform >/dev/null || { write_log 'Unsupported platform'; return 1; }
-  gbl_platform hawi >/dev/null || { write_log 'Unsupported chipset platform'; return 1; }
-  case ",$arg_str," in
-  *,vendor_boot=1,*) gbl_vendor_boot_supported || { write_log 'vendor_boot patch is only available on OnePlus devices'; return 1; } ;;
-  esac
-  arg_vendor_boot=0
   arg_first_stage=0
   arg_debug=0
-  case ",$arg_str," in *,vendor_boot=1,*) arg_vendor_boot=1 ;; esac
   case ",$arg_str," in *,first_stage=1,*) arg_first_stage=1 ;; esac
   case ",$arg_str," in *,debug=1,*) arg_debug=1 ;; esac
-  if [ "$arg_vendor_boot" != 1 ] && [ "$arg_first_stage" != 1 ]; then
+  if [ "$arg_first_stage" != 1 ]; then
     write_log "$TEXT_PATCH_NO_SELECTED"
     return 2
   fi
   target_slot_suffix=${slot_override:-$(detect_current_slot)}
   case "$target_slot_suffix" in _a | _b) ;; *) write_log "$TEXT_NO_SLOT"; return 1 ;; esac
-  slot_letter=$(slot_suffix_to_letter "$target_slot_suffix")
   if [ "$arg_first_stage" = 1 ]; then
     write_log "$TEXT_PATCH_FIRST_STAGE_START ($TEXT_PATCH_SLOT: $target_slot_suffix)"
     first_stage_mode=apply
@@ -502,19 +491,6 @@ exec_patch_by_args() (
       return 1
     fi
     write_log "$TEXT_PATCH_FIRST_STAGE_DONE ($TEXT_PATCH_SLOT: $target_slot_suffix)"
-  fi
-  if [ "$arg_vendor_boot" = 1 ]; then
-    write_log "$TEXT_PATCH_VENDORBOOT_START ($TEXT_PATCH_SLOT: $target_slot_suffix)"
-    if [ "$arg_debug" = 1 ]; then
-      write_log "$TEXT_PATCH_DEBUG_SAVE"
-    else
-      patch_partition=$(partition_path vendor_boot "$target_slot_suffix")
-      set_partition_writable "$patch_partition" || return 1
-      [ -x "$BINDIR/patch_tools" ] || { write_log "$TEXT_BIN_NOT_FOUND: patch_tools"; return 1; }
-      cd "$BINDIR" || return 1
-      run_quiet "$TEXT_PATCH_ERR" "$BINDIR/patch_tools" patch_vendor "$slot_letter" || return 1
-    fi
-    write_log "$TEXT_PATCH_VENDORBOOT_DONE ($TEXT_PATCH_SLOT: $target_slot_suffix)"
   fi
 )
 
@@ -700,7 +676,7 @@ run_flash() {
     return 1
   fi
   selected_patch=0
-  case ",$patch_args," in *,vendor_boot=1,* | *,first_stage=1,*) selected_patch=1 ;; esac
+  case ",$patch_args," in *,first_stage=1,*) selected_patch=1 ;; esac
   if [ "$selected_patch" = 1 ]; then
     if ! exec_patch_by_args "$patch_args" "$target_slot"; then
       write_state error "$TEXT_PATCH_ERR"
