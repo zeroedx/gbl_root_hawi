@@ -24,5 +24,14 @@ gbl_xiaomi_device() (
     case "$value" in *xiaomi*) found=true ;; esac
   done
   [ "$found" = true ] || return 1
+
+  supported_device=false
+  for property in ro.product.device ro.product.vendor.device ro.build.product; do
+    device=$(getprop "$property" 2>/dev/null | tr '[:upper:]' '[:lower:]')
+    case "$device" in
+      venice | venice_* | hongkong | hongkong_* | madrid | madrid_*) supported_device=true ;;
+    esac
+  done
+  [ "$supported_device" = true ] || return 1
   gbl_platform hawi
 )
