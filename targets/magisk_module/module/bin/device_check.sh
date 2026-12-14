@@ -6,8 +6,7 @@ gbl_platform() (
   soc=${soc%%-*}
   [ -n "$soc" ] || soc=$(getprop ro.board.platform 2>/dev/null | tr '[:lower:]' '[:upper:]')
   case "$soc" in
-  SM8845 | SM8850 | SM8850P | CANOE) detected=canoe ;;
-  SM8950 | SM8975 | HAWI) detected=hawi ;;
+  SM8950 | SM8975) detected=hawi ;;
   *) return 1 ;;
   esac
   [ "$detected" = "$expected" ] || return 1
