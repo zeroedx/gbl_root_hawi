@@ -21,3 +21,14 @@ gbl_vendor_boot_supported() {
   done
   return 1
 }
+
+gbl_xiaomi_device() (
+  gbl_platform hawi >/dev/null || return 1
+  found=false
+  for property in ro.product.manufacturer ro.product.brand ro.product.vendor.manufacturer ro.product.vendor.brand; do
+    value=$(getprop "$property" 2>/dev/null | tr '[:upper:]' '[:lower:]')
+    case "$value" in *xiaomi*) found=true ;; esac
+  done
+  [ "$found" = true ] || return 1
+  gbl_platform hawi
+)
