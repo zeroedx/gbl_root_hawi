@@ -14,10 +14,3 @@ gbl_platform() (
   printf '%s\n' "$soc"
   return 0
 )
-
-gbl_vendor_boot_supported() {
-  for property in ro.product.manufacturer ro.product.brand ro.product.vendor.manufacturer ro.product.vendor.brand; do
-    case "$(getprop "$property" 2>/dev/null | tr '[:upper:]' '[:lower:]')" in oneplus) return 0 ;; esac
-  done
-  return 1
-}

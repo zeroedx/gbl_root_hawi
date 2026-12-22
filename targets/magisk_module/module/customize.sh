@@ -77,12 +77,8 @@ if [ "$LANG" = zh ]; then
   T_FIRST_STAGE_ASK="是否修补 first-stage（init_boot）？"
   T_FIRST_STAGE_RUN="- 正在修补当前槽位 first-stage..."
   T_FIRST_STAGE_DONE="first-stage 修补完成"
-  T_OPT_ASK="是否启用 oplus_secure_guard_new（vendor_boot）？仅限一加设备。"
   T_OPT_YES="音量上 = 启用修补"
   T_OPT_NO="音量下 = 跳过修补"
-  T_OPT_RUN="- 开始屏蔽当前槽位 oplus_secure_guard_new（vendor_boot）..."
-  T_OPT_DONE="oplus_secure_guard_new（vendor_boot）屏蔽完成"
-  T_OPT_SKIP="已跳过额外修补步骤"
   T_CHOICE="请选择是否第一次安装伪回锁"
   T_YES="音量上 = 是，安装本槽入口和共享启动文件"
   T_NO="音量下 = 否，只安装 OTA 更新模块"
@@ -106,12 +102,8 @@ else
   T_FIRST_STAGE_ASK="Patch first-stage (init_boot)?"
   T_FIRST_STAGE_RUN="- Patching first-stage in the current slot..."
   T_FIRST_STAGE_DONE="First-stage patch completed"
-  T_OPT_ASK="Enable oplus_secure_guard_new (vendor_boot)? OnePlus devices only."
   T_OPT_YES="Vol+ = Enable patch"
   T_OPT_NO="Vol- = Skip patch"
-  T_OPT_RUN="- Blocking oplus_secure_guard_new (vendor_boot) in the current slot..."
-  T_OPT_DONE="oplus_secure_guard_new (vendor_boot) blocked"
-  T_OPT_SKIP="Extra patch skipped"
   T_CHOICE="Is this your first installation?"
   T_YES="Vol+ = YES: install the current-slot entry and shared boot files"
   T_NO="Vol- = NO: install the OTA update module only"
@@ -164,17 +156,6 @@ while true; do
   down) break ;;
   esac
 done
-
-ui_print "$T_OPT_ASK"
-ui_print "$T_OPT_YES"
-ui_print "$T_OPT_NO"
-if [ "$(wait_volume_key)" = up ]; then
-  ui_print "$T_OPT_RUN (${current_slot#_})"
-  run_install_step sh "$MODPATH/bin/bl_flasher.sh" patch vendor_boot=1 || show_patch_failure
-  ui_print "$T_OPT_DONE"
-else
-  ui_print "$T_OPT_SKIP"
-fi
 
 ui_print ""
 ui_print "$T_MENU"

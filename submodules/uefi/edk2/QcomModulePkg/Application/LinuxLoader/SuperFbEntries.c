@@ -763,8 +763,10 @@ SfbLaunchEntry (IN CONST SFB_BOOT_ENTRY *Entry,
     }
   }
   DEBUG ((EFI_D_INFO, "SFB: '%s' returned: %r\n", Entry->Spec.Path, Status));
+  SfbBootLog ("[LAUNCH] %s returned: %r\r\n", Entry->Spec.Path, Status);
   if (Status == EFI_WARN_STALE_DATA) {
     SfbRequestHandover ();
+    SfbBootLog ("[LAUNCH] handover requested\r\n");
   }
 
   if (ExitData != NULL) {

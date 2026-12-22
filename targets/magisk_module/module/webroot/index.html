@@ -367,8 +367,6 @@ const i18n = {
     updateQmcs: "更新qmcs(默认开启)",
     debugMode: "调试模式（仅生成文件，不写入分区）",
     lblPatchFirstStage: "修补 first-stage（init_boot）",
-    lblPatchVendorBoot: "oplus_secure_guard_new（vendor_boot）",
-    lblVendorHint: "仅限一加设备:屏蔽 oplus_secure_guard_new。",
     warning: "刷写对象是 bootloader 相关分区，风险较高。开始前请确认镜像与机型严格匹配。",
     imageMap: "镜像映射",
     partition: "分区名",
@@ -402,7 +400,7 @@ const i18n = {
     statusError: "失败",
     toastLogBusy: "任务运行中，暂时不能清空日志",
     toastLogCleared: "日志已清空",
-    modalStep1Debug: "调试模式：仅在模块 tmp 目录生成修补文件，跳过 vendor_boot，不写入分区。",
+    modalStep1Debug: "调试模式：仅在模块 tmp 目录生成修补文件，不写入分区。",
     modalStep1Normal: (slot) => `修补并写入目标槽位 ${slot} 的 uefisecapp`,
     modalStep2: "第二次确认: 这是高风险写入操作，错误操作可能导致目标槽位无法启动。确认后将立即开始。",
     withQmcs: "，将启动菜单与内存补丁写入 qmcs（qmcs/EFI/Boot/BootMenu.efi、MemPatch.efi），引导桩放入 persist/efisp。",
@@ -451,8 +449,6 @@ const i18n = {
     updateQmcs: "Update qmcs (on by default)",
     debugMode: "Debug Mode (prepare files only, no partition writes)",
     lblPatchFirstStage: "Patch first-stage (init_boot)",
-    lblPatchVendorBoot: "oplus_secure_guard_new (vendor_boot)",
-    lblVendorHint: "OnePlus devices only: block oplus_secure_guard_new.",
     warning: "Flashing bootloader partitions is high risk. Verify images match your device before starting.",
     imageMap: "Image mapping",
     partition: "Partition",
@@ -486,7 +482,7 @@ const i18n = {
     toastStartError: "Failed to start task",
     toastLogBusy: "Cannot clear log while task is running",
     toastLogCleared: "Log cleared",
-    modalStep1Debug: "Debug mode: generate patched files in the module tmp directory, skip vendor_boot and leave partitions unchanged.",
+    modalStep1Debug: "Debug mode: generate patched files in the module tmp directory and leave partitions unchanged.",
     modalStep1Normal: (slot) => `Patch and flash uefisecapp in target slot ${slot}`,
     modalStep2: "2nd Confirm: This is a high-risk write operation. Wrong action may brick the target slot. Flash will start immediately after confirm.",
     withQmcs: ", write the boot menu and memory patch to qmcs (qmcs/EFI/Boot/BootMenu.efi, MemPatch.efi) and the handover stub to persist/efisp.",
@@ -527,7 +523,6 @@ const elements = {
   updateQmcsCheckbox: document.getElementById("updateQmcsCheckbox"),
   debugModeCheckbox: document.getElementById("debugModeCheckbox"),
   patchFirstStageCheckbox: document.getElementById("patchFirstStageCheckbox"),
-  patchVendorBootCheckbox: document.getElementById("patchVendorBootCheckbox"),
   pageTitle: document.getElementById("pageTitle")
 };
 
@@ -555,8 +550,6 @@ function applyLanguage(lang) {
   setText("#lblUpdateQmcs", t.updateQmcs);
   setText("#lblDebugMode", t.debugMode);
   setText("#lblPatchFirstStage", t.lblPatchFirstStage);
-  setText("#lblPatchVendorBoot", t.lblPatchVendorBoot);
-  setText("#lblVendorHint", t.lblVendorHint);
   setText("#lblWarning", t.warning);
   setText("#lblImageMap", t.imageMap);
   setText("#tblPartition", t.partition);
@@ -842,7 +835,6 @@ function closeConfirmModal() {
 function getPatchArgString() {
   const parts = [];
   if (elements.patchFirstStageCheckbox.checked) parts.push("first_stage=1");
-  if (elements.patchVendorBootCheckbox.checked) parts.push("vendor_boot=1");
   if (elements.debugModeCheckbox.checked) parts.push("debug=1");
   return parts.join(",");
 }
@@ -850,7 +842,6 @@ function getPatchArgString() {
 function getSelectedPatchName() {
   const names = [];
   if (elements.patchFirstStageCheckbox.checked) names.push("first-stage (init_boot)");
-  if (elements.patchVendorBootCheckbox.checked) names.push(i18n[state.lang].lblPatchVendorBoot);
   return names.join(" + ");
 }
 
@@ -1089,9 +1080,6 @@ async function init() {
   elements.patchFirstStageCheckbox.addEventListener("change", () => {
     if (state.status) renderStatus(state.status);
   });
-  elements.patchVendorBootCheckbox.addEventListener("change", () => {
-    if (state.status) renderStatus(state.status);
-  });
   elements.updateQmcsCheckbox.addEventListener("change", () => {
     if (state.status) renderStatus(state.status);
   });
@@ -1180,13 +1168,6 @@ init();
         <label class="row" for="patchFirstStageCheckbox">
           <span class="row-text"><span id="lblPatchFirstStage">修补 first-stage（init_boot）</span></span>
           <input class="switch" id="patchFirstStageCheckbox" type="checkbox" />
-        </label>
-        <label class="row" for="patchVendorBootCheckbox">
-          <span class="row-text">
-            <span id="lblPatchVendorBoot">oplus_secure_guard_new（vendor_boot）</span>
-            <small id="lblVendorHint">仅限一加设备:屏蔽 oplus_secure_guard_new。</small>
-          </span>
-          <input class="switch" id="patchVendorBootCheckbox" type="checkbox" />
         </label>
       </div>
       <p class="warning-copy" id="lblWarning">

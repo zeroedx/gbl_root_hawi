@@ -219,6 +219,12 @@ SfbRunBootMenu (VOID);
 VOID
 SfbRequestHandover (VOID);
 
+VOID
+SfbBootLog (
+  IN CONST CHAR8  *Format,
+  ...
+  );
+
 
 BOOLEAN
 SfbHandoverRequested (VOID);

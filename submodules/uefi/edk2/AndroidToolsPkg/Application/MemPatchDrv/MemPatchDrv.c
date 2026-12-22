@@ -100,6 +100,14 @@ STATIC EFI_HANDLE             mLogDevice;
 STATIC UINTN                  mLoadSeq;
 STATIC UINTN                  mStartSeq;
 STATIC UINTN                  mPatchCount;
+STATIC BOOLEAN                mPatched;
+STATIC BOOLEAN                mScanOnly = TRUE;
+
+/* Kill switch: with this file on the volume the driver was loaded from, the
+   loader is only inspected and nothing is written. */
+STATIC CONST CHAR16  mDisablePath[] = L"\\MEMPATCH.OFF";
+
+STATIC VOID  UpdateBootServicesCrc (VOID);
 
 STATIC CONST CHAR8  mLoaderTag[] = " androidboot.verifiedbootstate=";
 STATIC CONST CHAR8  mAvbTag[]    = "AvbSlotVerify";
@@ -561,6 +569,56 @@ LooksLikeLoader (
 }
 
 STATIC
+BOOLEAN
+VolumeHasFile (
+  IN EFI_HANDLE     Device,
+  IN CONST CHAR16  *Path
+  )
+{
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *File;
+  BOOLEAN                           Found;
+
+  if (Device == NULL) {
+    return FALSE;
+  }
+  if (EFI_ERROR (gBS->HandleProtocol (Device, &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs))) {
+    return FALSE;
+  }
+  if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
+    return FALSE;
+  }
+  Found = (BOOLEAN)!EFI_ERROR (Root->Open (Root, &File, (CHAR16 *)Path, EFI_FILE_MODE_READ, 0));
+  if (Found) {
+    File->Close (File);
+  }
+  (VOID)Root->Close (Root);
+  return Found;
+}
+
+/* The patched loader runs with our hook addresses still in the boot services
+   table, so the hooks are removed as soon as the write lands. */
+STATIC
+VOID
+RestoreHooks (
+  VOID
+  )
+{
+  EFI_TPL  PreviousTpl;
+
+  if (!mHooksInstalled) {
+    return;
+  }
+  PreviousTpl      = gBS->RaiseTPL (TPL_HIGH_LEVEL);
+  gBS->LoadImage   = mOriginalLoadImage;
+  gBS->StartImage  = mOriginalStartImage;
+  UpdateBootServicesCrc ();
+  gBS->RestoreTPL (PreviousTpl);
+  mHooksInstalled = FALSE;
+}
+
+STATIC
 VOID
 ApplyLoaderPatch (
   IN CONST CHAR8  *Stage,
@@ -604,6 +662,17 @@ ApplyLoaderPatch (
     MemPatchLogPrint ("[SKIP %a] code=FP_MISMATCH\r\n", Stage);
     return;
   }
+  MemPatchLogPrint ("[SCAN %a] base=0x%lx allow=0x%lx ret=0x%lx allow_word=0x%lx ret_word=0x%lx\r\n",
+                    Stage,
+                    (UINT64)(UINTN)Image,
+                    (UINT64)AllowOffset,
+                    (UINT64)ReturnOffset,
+                    (UINT64)AllowWord,
+                    (UINT64)ReturnWord);
+  if (mScanOnly) {
+    MemPatchLogPrint ("[SKIP %a] code=SCAN_ONLY\r\n", Stage);
+    return;
+  }
   Status = LocateMemoryAttribute (&Attribute);
   if (EFI_ERROR (Status) || Attribute == NULL) {
     MemPatchLogPrint ("[SKIP %a] code=NO_MEMATTR\r\n", Stage);
@@ -628,6 +697,8 @@ ApplyLoaderPatch (
   }
 
   mPatchCount++;
+  mPatched = TRUE;
+  RestoreHooks ();
   MemPatchLogPrint (
     "[HIT %a #%lu] loader base=0x%lx size=0x%lx changed=%lu allow=0x%lx ret=0x%lx\r\n",
     Stage,
@@ -653,7 +724,7 @@ InspectImage (
   UINT8                      *Image;
   BOOLEAN                    IsLoader;
 
-  if (ImageHandle == NULL) {
+  if (ImageHandle == NULL || mPatched) {
     return;
   }
   Status = gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Loaded);
@@ -769,8 +840,15 @@ MemPatchDrvEntry (
   gBS->RestoreTPL (PreviousTpl);
   mHooksInstalled = TRUE;
 
-  MemPatchLogPrint ("[INIT] MemPatchDrv armed: Load=0x%lx Start=0x%lx\r\n",
+  MemPatchLog ("", TRUE);
+  mScanOnly = VolumeHasFile (mLogDevice, mDisablePath);
+  MemPatchLogPrint ("[INIT] MemPatchDrv armed: Load=0x%lx Start=0x%lx dev=0x%lx mode=%a\r\n",
                     (UINT64)(UINTN)mOriginalLoadImage,
-                    (UINT64)(UINTN)mOriginalStartImage);
+                    (UINT64)(UINTN)mOriginalStartImage,
+                    (UINT64)(UINTN)mLogDevice,
+                    mScanOnly ? "scan-only" : "patch");
+  if (mScanOnly) {
+    MemPatchLogPrint ("[MODE] \\MEMPATCH.OFF present: inspect only, no writes\r\n");
+  }
   return EFI_SUCCESS;
 }
