@@ -76,6 +76,7 @@
 #include <Library/StackCanary.h>
 #include "Library/ThreadStack.h"
 #include <Protocol/EFICardInfo.h>
+#include <Protocol/LoadedImage.h>
 #include <Protocol/SimpleTextIn.h>
 #include "SuperFbMenu.h"
 #include <Library/SfbConfigStore.h>
@@ -189,6 +190,60 @@ WaitForVolumeUpKey (IN UINT32 TimeoutMs)
   return KeyDetected;
 }
 
+/*
+ * Starts the resident patch driver from the volume this application was
+ * loaded from. The driver hooks LoadImage/StartImage and rewrites the stock
+ * LinuxLoader's AVB wrapper in memory, so the loader itself is never
+ * replaced. A missing driver is not fatal: the stock loader still boots, it
+ * just will not accept a modified init_boot.
+ */
+STATIC
+VOID
+SfbInstallMemPatch (VOID)
+{
+  EFI_STATUS                       Status;
+  EFI_LOADED_IMAGE_PROTOCOL        *Self;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *File;
+  EFI_DEVICE_PATH_PROTOCOL         *FilePath;
+  EFI_HANDLE                       DriverImage;
+
+  Self = NULL;
+  if (EFI_ERROR (gBS->HandleProtocol (gImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Self)) ||
+      Self == NULL || Self->DeviceHandle == NULL) {
+    return;
+  }
+  if (EFI_ERROR (gBS->HandleProtocol (Self->DeviceHandle, &gEfiSimpleFileSystemProtocolGuid,
+                                      (VOID **)&Fs)) || Fs == NULL) {
+    DEBUG ((EFI_D_ERROR, "SFB: MemPatch volume is unavailable\n"));
+    return;
+  }
+  Root = NULL;
+  if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
+    return;
+  }
+  File = NULL;
+  Status = Root->Open (Root, &File, L"\\EFI\\Boot\\MemPatch.efi", EFI_FILE_MODE_READ, 0);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((EFI_D_ERROR, "SFB: MemPatch not found: %r\n", Status));
+    (VOID)Root->Close (Root);
+    return;
+  }
+  FilePath = NULL;
+  Status = gBS->HandleProtocol (File, &gEfiDevicePathProtocolGuid, (VOID **)&FilePath);
+  if (!EFI_ERROR (Status)) {
+    DriverImage = NULL;
+    Status = gBS->LoadImage (FALSE, gImageHandle, FilePath, NULL, 0, &DriverImage);
+    if (!EFI_ERROR (Status)) {
+      Status = gBS->StartImage (DriverImage, NULL, NULL);
+    }
+  }
+  DEBUG ((EFI_D_INFO, "SFB: MemPatch start: %r\n", Status));
+  (VOID)File->Close (File);
+  (VOID)Root->Close (Root);
+}
+
 EFI_STATUS EFIAPI  __attribute__ ( (no_sanitize ("safe-stack")))
 LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
 {
@@ -235,6 +290,8 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
   DEBUG ((EFI_D_INFO, "SFB: watchdogs ready after %Lu ms\n",
           GetTimerCountms () - EntryStartedMs));
 
+  SfbInstallMemPatch ();
+
   EnumerationStartedMs = GetTimerCountms ();
   Status = EnumeratePartitions ();
 
@@ -261,9 +318,13 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
     SfbRunStartup ((BOOLEAN)(MenuRequested != 0));
 
     while (TRUE) {
+      if (SfbHandoverRequested ()) {
+        Status = EFI_WARN_STALE_DATA;
+        goto stack_guard_update_default;
+      }
       SfbShowEnteringMenu ();
       if (!SfbRunBootMenu ()) {
-        Status = EFI_SUCCESS;
+        Status = SfbHandoverRequested () ? EFI_WARN_STALE_DATA : EFI_SUCCESS;
         goto stack_guard_update_default;
       }
 

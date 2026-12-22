@@ -1167,7 +1167,7 @@ const i18n = {
     missingBridge: "缺少 WebUI 命令接口",
     invalidModuleInfo: "模块目录无效",
     invalidInitialStatus: "无法读取有效的模块状态与槽位",
-    heroDesc: "Hawi：修补目标槽自身的 UefiSecApp；启用“更新 qmcs”后，将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi），并从该槽 android_esp 生成 boot.efi，与工具一起更新到 persist/efisp。",
+    heroDesc: "Hawi：修补目标槽自身的 UefiSecApp；启用“更新 qmcs”后，将启动菜单与内存补丁写入 qmcs（qmcs/EFI/Boot/BootMenu.efi、MemPatch.efi），引导桩与工具更新到 persist/efisp。原厂 bds.efi 与 LinuxLoader 保持不变。",
     slotStatus: "槽位状态",
     refresh: "刷新",
     languageSwitch: "English",
@@ -1182,16 +1182,16 @@ const i18n = {
     imageCount: "处理项",
     taskStatus: "任务状态",
     flash: "修补另一槽位",
-    bdsTools: "仅更新BDS和工具",
+    bdsTools: "仅更新菜单和工具",
     patchPart: "修补当前槽位",
-    confirmBdsTools: "确认更新 BDS/Tools",
+    confirmBdsTools: "确认更新菜单/工具",
     confirmPatchPart: "确认修补分区",
-    modalBdsStep1: "将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi），将工具更新到 persist/efisp/tools，保留已有 boot.efi 和设置。",
+    modalBdsStep1: "将启动菜单写入 qmcs（qmcs/EFI/Boot/BootMenu.efi、MemPatch.efi），将引导桩与工具更新到 persist/efisp，保留已有设置。原厂 bds.efi 不会被改写。",
     modalBdsStep2: "确认后开始更新。",
-    modalPatchStep1: (slot, qmcs, patches, debug) => `当前槽位 ${slotLabel(slot)}：${qmcs ? `修补本槽 uefisecapp${slot}，从 android_esp${slot} 生成 boot.efi 放入 persist/efisp，并将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi）${patches ? "，同时修补 " + patches : ""}` : "修补 " + (patches || "未选择分区")}。${debug ? "调试模式只生成文件，不写入分区。" : ""}`,
+    modalPatchStep1: (slot, qmcs, patches, debug) => `当前槽位 ${slotLabel(slot)}：${qmcs ? `修补本槽 uefisecapp${slot}，将启动菜单与内存补丁写入 qmcs（qmcs/EFI/Boot/BootMenu.efi、MemPatch.efi），引导桩放入 persist/efisp${patches ? "，同时修补 " + patches : ""}` : "修补 " + (patches || "未选择分区")}。${debug ? "调试模式只生成文件，不写入分区。" : ""}`,
     modalPatchStep2: "第二次确认：修补分区属于高风险操作，错误会导致系统无法启动，确认后立即执行。",
-    toastStartBdsTools: "BDS/Tools 更新任务已启动",
-    toastBdsToolsDone: "BDS 已写入 qmcs 目录，工具已更新",
+    toastStartBdsTools: "菜单/工具更新任务已启动",
+    toastBdsToolsDone: "启动菜单已写入 qmcs 目录，工具已更新",
     clearLog: "清空日志",
     updateQmcs: "更新qmcs(默认开启)",
     debugMode: "调试模式（仅生成文件，不写入分区）",
@@ -1234,7 +1234,7 @@ const i18n = {
     modalStep1Debug: "调试模式：仅在模块 tmp 目录生成修补文件，跳过 vendor_boot，不写入分区。",
     modalStep1Normal: (slot) => `修补并写入目标槽位 ${slot} 的 uefisecapp`,
     modalStep2: "第二次确认: 这是高风险写入操作，错误操作可能导致目标槽位无法启动。确认后将立即开始。",
-    withQmcs: "，从该槽 android_esp 更新 persist/efisp/boot.efi，并将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi）。",
+    withQmcs: "，将启动菜单与内存补丁写入 qmcs（qmcs/EFI/Boot/BootMenu.efi、MemPatch.efi），引导桩放入 persist/efisp。",
     noQmcs: "，不更新 qmcs。",
     withPatch: (name) => `，同步对目标槽位执行 ${name} 修补`,
     confirmSlot: "请确认槽位无误。",
@@ -1251,7 +1251,7 @@ const i18n = {
     missingBridge: "WebUI command interface is missing",
     invalidModuleInfo: "Invalid module directory",
     invalidInitialStatus: "Cannot read valid module status and slots",
-    heroDesc: "Hawi: patch the target slot’s own UefiSecApp. With Update qmcs enabled, write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi) and generate boot.efi from that slot’s android_esp; boot files and tools go in persist/efisp.",
+    heroDesc: "Hawi: patch the target slot’s own UefiSecApp. With Update qmcs enabled, write the boot menu and the memory patch to qmcs (qmcs/EFI/Boot/BootMenu.efi, MemPatch.efi) and the handover stub and tools to persist/efisp. The stock bds.efi and LinuxLoader are left untouched.",
     slotStatus: "Slot Status",
     refresh: "Refresh",
     languageSwitch: "中文",
@@ -1266,16 +1266,16 @@ const i18n = {
     imageCount: "Operations",
     taskStatus: "Task Status",
     flash: "Patch Other Slot",
-    bdsTools: "Update BDS & Tools Only",
+    bdsTools: "Update Menu & Tools Only",
     patchPart: "Patch Current Slot",
-    confirmBdsTools: "Confirm BDS/Tools Update",
+    confirmBdsTools: "Confirm Menu/Tools Update",
     confirmPatchPart: "Confirm Partition Patch",
-    modalBdsStep1: "Write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi) and update tools in persist/efisp/tools. Keep boot.efi and existing settings.",
+    modalBdsStep1: "Write the boot menu to qmcs (qmcs/EFI/Boot/BootMenu.efi, MemPatch.efi) and the handover stub and tools to persist/efisp. Existing settings are kept and the stock bds.efi is never rewritten.",
     modalBdsStep2: "The update starts after confirmation.",
-    modalPatchStep1: (slot, qmcs, patches, debug) => `Current slot ${slotLabel(slot)}: ${qmcs ? `patch this slot’s uefisecapp${slot}, generate boot.efi from android_esp${slot} in persist/efisp, and write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi)${patches ? ", also patch " + patches : ""}` : "patch " + (patches || "no partition selected")}. ${debug ? "Debug mode generates files without writing partitions." : ""}`,
+    modalPatchStep1: (slot, qmcs, patches, debug) => `Current slot ${slotLabel(slot)}: ${qmcs ? `patch this slot’s uefisecapp${slot}, write the boot menu and memory patch to qmcs (qmcs/EFI/Boot/BootMenu.efi, MemPatch.efi) and the handover stub to persist/efisp${patches ? ", also patch " + patches : ""}` : "patch " + (patches || "no partition selected")}. ${debug ? "Debug mode generates files without writing partitions." : ""}`,
     modalPatchStep2: "2nd Confirm: Partition patching is high-risk, bad patch may cause boot failure. Start immediately after confirm.",
-    toastStartBdsTools: "BDS/Tools update started",
-    toastBdsToolsDone: "BDS written to the qmcs directory; tools updated",
+    toastStartBdsTools: "Menu/tools update started",
+    toastBdsToolsDone: "Boot menu written to the qmcs directory; tools updated",
     clearLog: "Clear Log",
     updateQmcs: "Update qmcs (on by default)",
     debugMode: "Debug Mode (prepare files only, no partition writes)",
@@ -1318,7 +1318,7 @@ const i18n = {
     modalStep1Debug: "Debug mode: generate patched files in the module tmp directory, skip vendor_boot and leave partitions unchanged.",
     modalStep1Normal: (slot) => `Patch and flash uefisecapp in target slot ${slot}`,
     modalStep2: "2nd Confirm: This is a high-risk write operation. Wrong action may brick the target slot. Flash will start immediately after confirm.",
-    withQmcs: ", generate persist/efisp/boot.efi from that slot’s android_esp, and write BDS to the qmcs directory (qmcs/EFI/Boot/bds.efi).",
+    withQmcs: ", write the boot menu and memory patch to qmcs (qmcs/EFI/Boot/BootMenu.efi, MemPatch.efi) and the handover stub to persist/efisp.",
     noQmcs: ", qmcs not updated.",
     withPatch: (name) => `, apply ${name} patch to target slot`,
     confirmSlot: "Please confirm slot is correct.",
@@ -1947,7 +1947,7 @@ init();
       <p class="eyebrow" id="lblKsuWebUI">KernelSU Module WebUI</p>
       <h1>Hawi</h1>
       <p class="hero-copy" id="heroDesc">
-        Hawi：修补目标槽自身的 UefiSecApp；启用“更新 qmcs”后，将 BDS 写入 qmcs 目录（qmcs/EFI/Boot/bds.efi），并从该槽 android_esp 生成 boot.efi，与工具一起更新到 persist/efisp。
+        Hawi：修补目标槽自身的 UefiSecApp；启用“更新 qmcs”后，将启动菜单与内存补丁写入 qmcs（qmcs/EFI/Boot/BootMenu.efi、MemPatch.efi），引导桩与工具更新到 persist/efisp。原厂 bds.efi 与 LinuxLoader 保持不变。
       </p>
     </div>
     <div class="hero-meta">
@@ -1992,7 +1992,7 @@ init();
 
       <div class="action-strip">
         <button class="primary-button" id="flashButton" type="button" data-i18n="flash" disabled>修补另一槽位</button>
-        <button class="ghost-button" id="bdsToolsButton" type="button" data-i18n="bdsTools" disabled>仅更新BDS和工具</button>
+        <button class="ghost-button" id="bdsToolsButton" type="button" data-i18n="bdsTools" disabled>仅更新菜单和工具</button>
         <button class="ghost-button" id="patchPartButton" type="button" data-i18n="patchPart" disabled>修补分区</button>
         <button class="ghost-button" id="clearLogButton" type="button" data-i18n="clearLog" disabled>清空日志</button>
       </div>

@@ -1,5 +1,14 @@
 # 更新日志
 
+## 2.0.0
+
+- 改用内存补丁方案：原厂 `bds.efi` 与 LinuxLoader 不再替换，启动菜单作为独立程序写入 qmcs。
+- 新增常驻驱动 `MemPatch.efi`，在加载原厂加载器时改写内存中的 AVB 放行逻辑，签名校验与 QTVM 初始化按原样执行，人脸解锁保持可用。
+- 菜单“Android”改为调用 `persist/efisp/continue.efi`，由它交回固件启动顺序，继续执行原厂加载器。
+- 旧的 `boot.efi` 方案（替换 BDS + 修补 android_esp）已移除；检测到 BDS 被替换时安装中止，不写入 qmcs。
+- 工具包与镜像工具同步：`hawi_image qmcs` 支持一次写入多个 EFI 文件，工具包不再需要 android_esp/abl 输入。
+- 构建流程只产出模块版本，CI 与校验步骤随之精简。
+
 ## 1.1.28
 
 - 默认启动 Android 时直接读取启动顺序，省去挂载和卸载菜单配置盘的步骤。

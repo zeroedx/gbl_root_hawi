@@ -211,6 +211,19 @@ BOOLEAN
 SfbRunBootMenu (VOID);
 
 
+/*
+ * Set when a launched image returned EFI_WARN_STALE_DATA, i.e. asked the
+ * firmware to continue with the next boot option. The loader then leaves the
+ * menu and returns the same status, so the stock loader runs instead.
+ */
+VOID
+SfbRequestHandover (VOID);
+
+
+BOOLEAN
+SfbHandoverRequested (VOID);
+
+
 VOID
 SfbRunFileBrowser (VOID);
 

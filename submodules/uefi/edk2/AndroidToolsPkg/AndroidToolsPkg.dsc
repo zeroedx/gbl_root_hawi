@@ -34,6 +34,7 @@
 ################################################################################
 [LibraryClasses]
   UefiApplicationEntryPoint|MdePkg/Library/UefiApplicationEntryPoint/UefiApplicationEntryPoint.inf
+  UefiDriverEntryPoint|MdePkg/Library/UefiDriverEntryPoint/UefiDriverEntryPoint.inf
   UefiBootServicesTableLib|MdePkg/Library/UefiBootServicesTableLib/UefiBootServicesTableLib.inf
   UefiRuntimeServicesTableLib|MdePkg/Library/UefiRuntimeServicesTableLib/UefiRuntimeServicesTableLib.inf
   UefiLib|MdePkg/Library/UefiLib/UefiLib.inf
@@ -87,10 +88,12 @@
 ################################################################################
 #
 # Components - the shared menu library is pulled in transitively by the apps,
-# so only the two applications need to be listed.
+# so only the applications and the resident driver need to be listed.
 #
 ################################################################################
 [Components.common]
   AndroidToolsPkg/Application/RebootTools/RebootTools.inf
   AndroidToolsPkg/Application/ArbTools/ArbTools.inf
   AndroidToolsPkg/Application/BLTools/BLTools.inf
+  AndroidToolsPkg/Application/Continue/Continue.inf
+  AndroidToolsPkg/Application/MemPatchDrv/MemPatchDrv.inf

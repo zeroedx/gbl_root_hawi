@@ -39,3 +39,7 @@ submodules/unsigned_abl.elf
 /submodules/hawi_image/build/
 /AGENTS.md
 /codex-handoff.md
+
+# Build artifacts
+/artifacts/
+.openhands/

@@ -658,10 +658,8 @@ SfbNativeBootEntry (IN CONST SFB_BOOT_ENTRY *Entry)
     }
   }
   return (BOOLEAN)(
-    SfbEntryPathEqual (Entry->Spec.Path, L"\\efisp\\boot.efi") ||
-    SfbEntryPathEqual (Entry->Spec.Path, L"\\efisp\\boot_backup.efi") ||
-    SfbEntryPathEqual (Entry->Spec.Path, L"\\boot.efi") ||
-    SfbEntryPathEqual (Entry->Spec.Path, L"\\boot_backup.efi"));
+    SfbEntryPathEqual (Entry->Spec.Path, L"\\efisp\\continue.efi") ||
+    SfbEntryPathEqual (Entry->Spec.Path, L"\\continue.efi"));
 }
 
 EFI_STATUS
@@ -765,8 +763,9 @@ SfbLaunchEntry (IN CONST SFB_BOOT_ENTRY *Entry,
     }
   }
   DEBUG ((EFI_D_INFO, "SFB: '%s' returned: %r\n", Entry->Spec.Path, Status));
-
-
+  if (Status == EFI_WARN_STALE_DATA) {
+    SfbRequestHandover ();
+  }
 
   if (ExitData != NULL) {
     FreePool (ExitData);
@@ -802,7 +801,7 @@ STATIC VOID SfbTryAndroid (SFB_STARTUP_ATTEMPT *Attempt)
       SfbEntryParseLine (Line, &Entry->Spec) && Entry->Spec.HasAddress &&
       Entry->Spec.Disk == 0x7ffffffe && Entry->Spec.Part == 0 &&
       Entry->Spec.Args[0] == L'\0' &&
-      SfbEntryPathEqual (Entry->Spec.Path, L"\\efisp\\boot.efi")) {
+      SfbEntryPathEqual (Entry->Spec.Path, L"\\efisp\\continue.efi")) {
     SfbResolveEntry (Entry, NULL);
   }
   FreePool (Text);

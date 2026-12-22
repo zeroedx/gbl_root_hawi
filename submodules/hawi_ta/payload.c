@@ -3,7 +3,7 @@ typedef uint8_t u8;
 typedef uint32_t u32;
 
 static const u8 global_guid[16] = {0x61,0xdf,0xe4,0x8b,0xca,0x93,0xd2,0x11,0xaa,0x0d,0x00,0xe0,0x98,0x03,0x2b,0x8c};
-static const uint16_t efi_path[] = {'\\','E','F','I','\\','B','o','o','t','\\','b','d','s','.','e','f','i',0};
+static const uint16_t efi_path[] = {'\\','E','F','I','\\','B','o','o','t','\\','B','o','o','t','M','e','n','u','.','e','f','i',0};
 
 static u32 rd32(const u8 *p) {
     return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24;

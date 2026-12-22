@@ -48,14 +48,14 @@ def export(args):
             data = archive.read(name)
             if name in checks and digest(data) != checks[name]:
                 raise ValueError('Module checksum mismatch: ' + name)
-            if name.startswith(('bin/', 'efisp/')) or name in ('module.prop', 'BDS.efi', 'bds.efi'):
+            if name.startswith(('bin/', 'efisp/')) or name in ('module.prop', 'bootmenu.efi', 'mempatch.efi', 'continue.efi'):
                 if name not in checks:
                     raise ValueError('Missing module checksum: ' + name)
-                entries['BDS.efi' if name == 'bds.efi' else name] = data
-    required = {'BDS.efi', 'module.prop', 'bin/bl_flasher.sh', 'bin/first_stage.sh',
-                'bin/patch_tools', 'bin/patch_abl', 'bin/extractfv', 'bin/device_check.sh', 'efisp/BOOTENTRIES',
-                'efisp/tools/ENTRIES', 'efisp/tools/RebootTools.efi',
-                'efisp/tools/BLTools.efi', 'efisp/tools/ArbTools.efi'}
+                entries[{'bootmenu.efi': 'BootMenu.efi', 'mempatch.efi': 'MemPatch.efi'}.get(name, name)] = data
+    required = {'BootMenu.efi', 'MemPatch.efi', 'continue.efi', 'module.prop',
+                'bin/bl_flasher.sh', 'bin/first_stage.sh', 'bin/patch_tools', 'bin/device_check.sh',
+                'efisp/BOOTENTRIES', 'efisp/tools/ENTRIES',
+                'efisp/tools/RebootTools.efi', 'efisp/tools/BLTools.efi', 'efisp/tools/ArbTools.efi'}
     if not required.issubset(entries):
         raise ValueError('Module components are incomplete')
     helper = source / 'submodules/hawi_image/build/hawi_image_android'

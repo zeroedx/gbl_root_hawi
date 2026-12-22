@@ -3,4 +3,4 @@ name=伪回锁
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=zaomi
-description=修补目标槽 UefiSecApp，更新 qmcs 菜单和 persist/efisp 启动文件
+description=修补目标槽 UefiSecApp，安装 qmcs 启动菜单与内存补丁驱动，原厂加载器保持不动

@@ -74,6 +74,20 @@ static int menu_path(const char *path) {
     puts(found[0]?"legacy":found[1]?"bds":"none");return 0;
 }
 
+static int has_string(const char *path,const char *needle) {
+    size_t need=strlen(needle);if(!need||need>256)return 1;
+    FILE *file=fopen(path,"rb");if(!file)return 1;
+    uint8_t buffer[65536+256];size_t held=0,got;int found=0;
+    while(!found&&(got=fread(buffer+held,1,65536,file))!=0){
+        size_t bytes=held+got;
+        for(size_t i=0;i+need<=bytes&&!found;i++)if(!memcmp(buffer+i,needle,need))found=1;
+        held=bytes<need-1?bytes:need-1;memmove(buffer,buffer+bytes-held,held);
+    }
+    if(ferror(file))found=0;
+    fclose(file);
+    return found?0:1;
+}
+
 static uint32_t branch(uint64_t site,uint64_t target) {
     int64_t delta=(int64_t)target-(int64_t)site;
     if (delta%4 || delta < -(1LL<<27) || delta >= (1LL<<27)) fail("branch exceeds AArch64 range");
@@ -95,8 +109,12 @@ static void self_test(void) {
 
 int main(int argc,char **argv) {
     if(argc==3&&!strcmp(argv[1],"--menu-path"))return menu_path(argv[2]);
+    if(argc==4&&!strcmp(argv[1],"--has-string"))return has_string(argv[2],argv[3]);
     if(argc==2 && !strcmp(argv[1],"--self-test")){self_test();return 0;}
-    if(argc!=3){fprintf(stderr,"Usage: %s <uefisecapp.img> <new-output.img>\n",argv[0]);return 1;}
+    if(argc!=3){
+        fprintf(stderr,"Usage: %s <uefisecapp.img> <new-output.img>\n       %s --menu-path <image>\n       %s --has-string <file> <text>\n       %s --self-test\n",argv[0],argv[0],argv[0],argv[0]);
+        return 1;
+    }
     self_test();
     FILE *file=fopen(argv[1],"rb"); if(!file)fail("cannot read input");
     if(fseek(file,0,SEEK_END))fail("input is not seekable");

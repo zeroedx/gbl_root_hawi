@@ -6,14 +6,12 @@ build:
 	cp -r resources/. build/toolkit/
 	$(MAKE) -C ../../submodules/hawi_ta build
 	$(MAKE) -C ../../submodules/hawi_image build
-	$(MAKE) -C ../../submodules/patcher build
-	$(MAKE) -C ../../submodules/ablfvextractor build
-	cp $(BOOTMENU_DIR)/BDS.efi build/toolkit/bds.efi
+	cp $(BOOTMENU_DIR)/BootMenu.efi build/toolkit/bootmenu.efi
+	cp $(BOOTMENU_DIR)/MemPatchDrv.efi build/toolkit/mempatch.efi
+	cp $(BOOTMENU_DIR)/Continue.efi build/toolkit/efisp/continue.efi
 	cp $(BOOTMENU_DIR)/ArbTools.efi $(BOOTMENU_DIR)/BLTools.efi $(BOOTMENU_DIR)/RebootTools.efi build/toolkit/efisp/tools/
 	cp ../../submodules/hawi_ta/build/hawi_ta build/toolkit/bin/hawi_ta
 	cp ../../submodules/hawi_image/build/hawi_image build/toolkit/bin/hawi_image
-	cp ../../submodules/patcher/build/patch_abl build/toolkit/bin/patch_abl
-	cp ../../submodules/ablfvextractor/build/extractfv build/toolkit/bin/extractfv
 	printf '%s\n' hawi-menu-v1 > build/toolkit/efisp/MENU.ID
 	python3 ../../tools/strip_comments.py build/toolkit
 	chmod 0755 build/toolkit/build.sh build/toolkit/bin/*

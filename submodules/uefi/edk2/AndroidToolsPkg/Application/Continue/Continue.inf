@@ -1,0 +1,26 @@
+#/** @file
+#  Continue - returns EFI_WARN_STALE_DATA so the firmware boot manager moves
+#  on to the stock LinuxLoader.
+#
+#  Copyright (c) 2026, contributors to the canoe ABL tree.
+#  SPDX-License-Identifier: BSD-3-Clause
+#**/
+
+[Defines]
+  INF_VERSION                    = 0x00010006
+  BASE_NAME                      = Continue
+  FILE_GUID                      = 2D6F8A31-4C09-4E77-B5A8-93C1F0E27D64
+  MODULE_TYPE                    = UEFI_APPLICATION
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = ContinueEntry
+
+[Sources]
+  Continue.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib

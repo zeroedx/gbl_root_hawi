@@ -1,7 +1,6 @@
 name: Build CI
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -14,8 +13,8 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm gcc uuid-dev liblzma-dev libssl-dev build-essential mingw-w64 zip
-          python3 -m pip install tree-sitter-language-pack==1.29.0
+          sudo apt-get install -y clang lld llvm gcc uuid-dev liblzma-dev libssl-dev build-essential zip
+          python3 -m pip install setuptools tree-sitter-language-pack==1.29.0
           echo "NDK_PATH=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - name: Check module scripts
         run: |
@@ -23,44 +22,44 @@ jobs:
           bash -n targets/magisk_module/module/bin/bl_flasher.sh
           bash -n targets/magisk_module/module/bin/first_stage.sh
           bash -n submodules/magisk_tools/build_patch_tools.sh
-      - name: Build BDS and EFI tools
-        run: make -C submodules/uefi build tools
-      - name: Build Linux toolkit
-        run: make target_toolkit_linux
-      - name: Build Windows toolkit
-        run: make target_toolkit_windows
-      - name: Build Android toolkit
-        run: make target_toolkit_android
       - name: Build module
         run: make target_magisk_module
-      - name: Check Linux tools
+      - name: Check host tools
         run: |
           set -eu
-          toolkit="$PWD/targets/toolkit_linux/build/toolkit"
-          "$toolkit/bin/hawi_ta" --self-test
-          "$toolkit/bin/hawi_image" settings "$RUNNER_TEMP/settings.fat"
-          "$toolkit/bin/hawi_image" check-settings "$RUNNER_TEMP/settings.fat"
-          if "$toolkit/bin/patch_abl" "$RUNNER_TEMP/settings.fat" "$RUNNER_TEMP/invalid.efi"; then exit 1; fi
-          test ! -e "$RUNNER_TEMP/invalid.efi"
-      - name: Build application components
-        run: |
-          make -C submodules/hawi_image build_android
-          python3 tools/app_payload/export_payload.py --platform hawi --source . --module targets/magisk_module/build/module_android.zip --output app-components/hawi-payload.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: app-components-hawi
-          path: app-components/hawi-payload.zip
-
-      - name: Unpack artifacts
+          make -C submodules/hawi_ta build
+          submodules/hawi_ta/build/hawi_ta --self-test
+          make -C submodules/hawi_image build
+          hawi_image=submodules/hawi_image/build/hawi_image
+          "$hawi_image" settings "$RUNNER_TEMP/settings.fat"
+          "$hawi_image" check-settings "$RUNNER_TEMP/settings.fat"
+          "$hawi_image" settings "$RUNNER_TEMP/qmcs.img"
+          set -- $("$hawi_image" geometry "$RUNNER_TEMP/qmcs.img")
+          "$hawi_image" qmcs "$RUNNER_TEMP/qmcs.img" "$1" "$RUNNER_TEMP/qmcs-new.img" \
+            BootMenu.efi=submodules/uefi/build/BootMenu.efi \
+            MemPatch.efi=submodules/uefi/build/MemPatchDrv.efi
+          "$hawi_image" check-settings "$RUNNER_TEMP/qmcs-new.img"
+          "$hawi_image" export-boot "$RUNNER_TEMP/qmcs-new.img" "$RUNNER_TEMP/boot-export"
+          test -s "$RUNNER_TEMP/boot-export/EFI/BOOT/BOOTMENU.EFI"
+          test -s "$RUNNER_TEMP/boot-export/EFI/BOOT/MEMPATCH.EFI"
+      - name: Check module contents
         run: |
           set -eu
-          mkdir -p artifacts/toolkit_linux artifacts/toolkit_windows artifacts/toolkit_android artifacts/magisk_module
-          unzip -q targets/toolkit_linux/build/toolkit_linux.zip -d artifacts/toolkit_linux
-          unzip -q targets/toolkit_windows/build/toolkit_windows.zip -d artifacts/toolkit_windows
-          unzip -q targets/toolkit_android/build/toolkit_android.zip -d artifacts/toolkit_android
+          rm -rf artifacts
+          mkdir -p artifacts/magisk_module
           unzip -q targets/magisk_module/build/module_android.zip -d artifacts/magisk_module
-          chmod 0755 artifacts/toolkit_linux/build.sh artifacts/toolkit_linux/bin/*
-          chmod 0755 artifacts/toolkit_android/build.sh artifacts/toolkit_android/bin/* artifacts/magisk_module/bin/*
+          for file in bootmenu.efi mempatch.efi continue.efi bin/hawi_ta bin/hawi_image bin/patch_tools \
+                      efisp/BOOTENTRIES efisp/tools/RebootTools.efi; do
+            test -s "artifacts/magisk_module/$file"
+          done
+          grep -q HAWI-SFB-MENU artifacts/magisk_module/bootmenu.efi
+          if [ -e artifacts/magisk_module/bds.efi ]; then
+            echo "The stock BDS must not be shipped"; exit 1
+          fi
+          if [ -e artifacts/magisk_module/bin/patch_abl ] || [ -e artifacts/magisk_module/bin/extractfv ]; then
+            echo "Loader patching tools are no longer part of the module"; exit 1
+          fi
+          chmod 0755 artifacts/magisk_module/bin/*
           python3 tools/strip_comments.py artifacts --check
           . ./VERSION
           grep -qx "version=$VERSION" artifacts/magisk_module/module.prop
@@ -69,48 +68,8 @@ jobs:
       - name: Record build checksums
         run: |
           printf '%s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          sha256sum targets/toolkit_linux/build/toolkit_linux.zip targets/toolkit_windows/build/toolkit_windows.zip targets/toolkit_android/build/toolkit_android.zip targets/magisk_module/build/module_android.zip >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: toolkit_linux
-          path: artifacts/toolkit_linux/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: toolkit_windows
-          path: artifacts/toolkit_windows/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: toolkit_android
-          path: artifacts/toolkit_android/*
+          sha256sum targets/magisk_module/build/module_android.zip >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: magisk_module
           path: artifacts/magisk_module/*
-  windows-check:
-    needs: build
-    runs-on: windows-latest
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: toolkit_windows
-          path: toolkit
-      - name: Check Windows tools
-        shell: pwsh
-        run: |
-          & ./toolkit/bin/hawi_ta.exe --self-test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./toolkit/bin/hawi_image.exe settings settings.fat
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./toolkit/bin/hawi_image.exe check-settings settings.fat
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./toolkit/bin/hawi_image.exe export-boot settings.fat exported-boot
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $geometry = & ./toolkit/bin/hawi_image.exe geometry settings.fat
-          if ($LASTEXITCODE -ne 0 -or ($geometry -split ' ')[3] -ne '8388608') { throw "Invalid volume geometry" }
-          & ./toolkit/bin/hawi_image.exe settings settings.fat
-          if ($LASTEXITCODE -eq 0) { throw "An existing output was overwritten" }
-          & ./toolkit/bin/patch_abl.exe settings.fat invalid.efi
-          if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath invalid.efi)) { throw "An invalid loader was accepted" }
-          & ./toolkit/bin/extractfv.exe -h
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          exit 0

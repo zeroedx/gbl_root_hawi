@@ -275,19 +275,38 @@ static int volume_geometry(const char *path) {
     printf("%u %u %llu %llu\n",ss,ss*cluster,(unsigned long long)count,(unsigned long long)total*ss);
     return 0;
 }
+static void dos_name(const char *path,char out[11]) {
+    const char *base=strrchr(path,'/');base=base?base+1:path;
+    const char *dot=strrchr(base,'.');
+    size_t blen=dot?(size_t)(dot-base):strlen(base),elen=dot?strlen(dot+1):0;
+    if(!blen || blen>8 || elen>3 || (dot && !elen))fail("invalid EFI file name");
+    memset(out,' ',11);
+    for(size_t i=0;i<blen;i++) {
+        char c=base[i];if(c>='a'&&c<='z')c=(char)(c-32);
+        if(!((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'))fail("invalid EFI file name");
+        out[i]=c;
+    }
+    for(size_t i=0;i<elen;i++) {
+        char c=dot[1+i];if(c>='a'&&c<='z')c=(char)(c-32);
+        if(!((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'))fail("invalid EFI file name");
+        out[8+i]=c;
+    }
+}
+
 int hawi_update_menu(int argc,char **argv) {
     if(argc==3 && !strcmp(argv[1],"geometry"))return volume_geometry(argv[2]);
-    int check=argc==3 && !strcmp(argv[1],"check-settings");
+    
+int check=argc==3 && !strcmp(argv[1],"check-settings");
     int repair=argc==4 && !strcmp(argv[1],"repair-settings");
     int exporting=argc==4 && !strcmp(argv[1],"export-boot");
     editing=!check && !repair && !exporting;
-    if(!check && !repair && !exporting && (argc!=6 || strcmp(argv[1],"qmcs"))) {
-        fprintf(stderr,"Usage: %s settings <new-output>\n       %s check-settings <image>\n       %s repair-settings <image> <new-output>\n       %s geometry <volume>\n       %s export-boot <image> <new-directory>\n       %s qmcs <original-image> <bds.efi> <block-bytes> <new-output>\n",argv[0],argv[0],argv[0],argv[0],argv[0],argv[0]);return 1;
+    if(!check && !repair && !exporting && (argc<6 || strcmp(argv[1],"qmcs"))) {
+        fprintf(stderr,"Usage: %s settings <new-output>\n       %s check-settings <image>\n       %s repair-settings <image> <new-output>\n       %s geometry <volume>\n       %s export-boot <image> <new-directory>\n       %s qmcs <original-image> <block-bytes> <new-output> <NAME>=<efi> [<NAME>=<efi> ...]\n",argv[0],argv[0],argv[0],argv[0],argv[0],argv[0]);return 1;
     }
     disk=read_file(argv[2],&bytes);sector=r16(disk+11);spc=disk[13];reserved=r16(disk+14);copies=disk[16];
     root_entries=r16(disk+17);fat_sectors=r16(disk+22);
     uint32_t total=r16(disk+19);if(!total)total=r32(disk+32);
-    char *tail="";errno=0;unsigned long expected=(check || repair)?512:exporting?sector:strtoul(argv[4],&tail,10);
+    char *tail="";errno=0;unsigned long expected=(check || repair)?512:exporting?sector:strtoul(argv[3],&tail,10);
     if(errno || *tail || (sector!=512 && sector!=1024 && sector!=2048 && sector!=4096) || expected!=sector ||
        !spc || spc>128 || (spc&(spc-1)) || (uint64_t)spc*sector>65536 || !reserved || copies!=2 ||
        disk[510]!=0x55 || disk[511]!=0xaa || (uint64_t)total*sector!=bytes)fail("unsupported FAT geometry or block size");
@@ -354,13 +373,23 @@ int hawi_update_menu(int argc,char **argv) {
         free(used);free(root_chain.ids);free(disk);puts("Settings image valid");return 0;
     }
     if(!slot)fail("root directory has no free entry");
-    uint32_t menu_bytes;uint8_t *menu=read_file(argv[3],&menu_bytes);
-    uint32_t pe=r32(menu+60);
-    if(memcmp(menu,"MZ",2) || pe>menu_bytes-96 || memcmp(menu+pe,"PE\0\0",4) || r16(menu+pe+4)!=0xaa64 ||
-       r16(menu+pe+24)!=0x20b || r16(menu+pe+92)!=10)fail("expected AArch64 EFI application");
     uint32_t efi=add(slot,"EFI        ",1,NULL,0);dots(efi,root_cluster);
     uint32_t boot=add(block(efi)+64,"BOOT       ",1,NULL,0);dots(boot,efi);
-    add(block(boot)+64,"BDS     EFI",0,menu,menu_bytes);
+    uint32_t per=spc*sector/32,index=2;
+    for(int i=5;i<argc;i++) {
+        char *eq=strchr(argv[i],'=');
+        if(!eq || eq==argv[i] || !eq[1])fail("expected NAME=<efi>");
+        *eq=0;
+        if(index>=per)fail("BOOT directory is full");
+        uint32_t image_bytes;uint8_t *image=read_file(eq+1,&image_bytes);
+        uint32_t pe=r32(image+60);
+        if(image_bytes<96 || memcmp(image,"MZ",2) || pe>image_bytes-96 || memcmp(image+pe,"PE\0\0",4) ||
+           r16(image+pe+4)!=0xaa64 || r16(image+pe+24)!=0x20b ||
+           (r16(image+pe+92)!=10 && r16(image+pe+92)!=11))fail("expected AArch64 EFI image");
+        char name[11];dos_name(argv[i],name);
+        add(block(boot)+index*32,name,0,image,image_bytes);
+        free(image);index++;
+    }
     memcpy(table+fat_sectors*sector,table,fat_sectors*sector);
     if(kind==32) {
         uint32_t info=r16(disk+48),backup=r16(disk+50);
@@ -372,8 +401,8 @@ int hawi_update_menu(int argc,char **argv) {
             }
         }
     }
-    FILE *out=hawi_output(argv[5]);if(!out)fail("output must be a new writable file");
+    FILE *out=hawi_output(argv[4]);if(!out)fail("output must be a new writable file");
     if(fwrite(disk,1,bytes,out)!=bytes || fclose(out))fail("output write failed");
-    free(menu);free(used);free(root_chain.ids);free(disk);
-    puts("Menu updated; existing non-boot files preserved");return 0;
+    free(used);free(root_chain.ids);free(disk);
+    puts("Boot files updated; existing non-boot files preserved");return 0;
 }

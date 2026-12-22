@@ -9,7 +9,9 @@ build:
 	$(MAKE) -C ../../submodules/patcher build_android
 	$(MAKE) -C ../../submodules/ablfvextractor build_android
 	$(MAKE) -C ../../submodules/magisk_tools build_android
-	cp $(BOOTMENU_DIR)/BDS.efi build/toolkit/bds.efi
+	cp $(BOOTMENU_DIR)/BootMenu.efi build/toolkit/bootmenu.efi
+	cp $(BOOTMENU_DIR)/MemPatchDrv.efi build/toolkit/mempatch.efi
+	cp $(BOOTMENU_DIR)/Continue.efi build/toolkit/efisp/continue.efi
 	cp $(BOOTMENU_DIR)/ArbTools.efi $(BOOTMENU_DIR)/BLTools.efi $(BOOTMENU_DIR)/RebootTools.efi build/toolkit/efisp/tools/
 	cp ../../submodules/hawi_ta/build/hawi_ta_android build/toolkit/bin/hawi_ta
 	cp ../../submodules/hawi_image/build/hawi_image_android build/toolkit/bin/hawi_image

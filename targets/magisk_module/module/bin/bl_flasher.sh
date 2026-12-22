@@ -29,7 +29,8 @@ hawi_error() {
 hawi_current() { case "$(getprop ro.boot.slot_suffix)" in _a) echo _a ;; _b) echo _b ;; *) return 1 ;; esac }
 hawi_platform() { gbl_platform hawi; }
 
-hawi_is_installed() { [ -s "$HAWI_DEST/boot.efi" ] && { [ -s "$HAWI_MENU/EFI/Boot/bds.efi" ] || [ -s "$HAWI_MENU/EFI/Boot/BootMenu.efi" ]; }; }
+hawi_is_installed() { [ -s "$HAWI_MENU/EFI/Boot/BootMenu.efi" ] && [ -s "$HAWI_MENU/EFI/Boot/MemPatch.efi" ] && [ -s "$HAWI_DEST/continue.efi" ]; }
+hawi_legacy_bds() { [ -s "$HAWI_MENU/EFI/Boot/bds.efi" ] && "$MODDIR/bin/hawi_ta" --has-string "$HAWI_MENU/EFI/Boot/bds.efi" HAWI-SFB-MENU; }
 hawi_node() {
   case "$1" in qmcs | uefisecapp_a | uefisecapp_b) ;; *) return 1 ;; esac
   [ -b "$HAWI_BY_NAME/$1" ] && readlink -f "$HAWI_BY_NAME/$1"
@@ -68,7 +69,7 @@ hawi_preflight() {
   [ ! -L "$HAWI_DEST" ] && [ ! -L "$HAWI_MENU/EFI" ] || return 1
   [ -z "$(find "$HAWI_DEST" "$HAWI_MENU/EFI" -type l 2>/dev/null)" ] || hawi_error 'Linked boot files are unsupported' || return 1
   for tool in sha256sum blockdev dd stat sync cp mv mktemp; do command -v "$tool" >/dev/null 2>&1 || return 1; done
-  for tool in hawi_ta hawi_image extractfv patch_abl patch_tools; do [ -x "$MODDIR/bin/$tool" ] || hawi_error "Missing tool: $tool" || return 1; done
+  for tool in hawi_ta hawi_image patch_tools; do [ -x "$MODDIR/bin/$tool" ] || hawi_error "Missing tool: $tool" || return 1; done
   hawi_menu_check_geometry
 }
 hawi_put() (
@@ -102,6 +103,7 @@ hawi_prepare_tools() {
   for name in RebootTools BLTools ArbTools; do
     [ -s "$MODDIR/efisp/tools/$name.efi" ] && cp "$MODDIR/efisp/tools/$name.efi" "$HAWI_WORK/efisp/tools/" || return 1
   done
+  cp "$MODDIR/continue.efi" "$HAWI_WORK/efisp/continue.efi" || return 1
   if [ -e "$HAWI_DEST/settings.fat" ]; then
     if ! "$MODDIR/bin/hawi_image" check-settings "$HAWI_DEST/settings.fat"; then
       "$MODDIR/bin/hawi_image" repair-settings "$HAWI_DEST/settings.fat" "$HAWI_WORK/efisp/settings.fat" &&
@@ -125,19 +127,6 @@ hawi_prepare_entry() {
   hawi_trace "UefiSecApp output: sha256=$(hawi_hash "$HAWI_WORK/uefisecapp.img")"
   rm -f "$HAWI_WORK/input.img"
 }
-hawi_prepare_loader() {
-  hawi_target=$1
-  hawi_input="$HAWI_BY_NAME/android_esp$hawi_target"
-  [ -b "$hawi_input" ] || hawi_input="$HAWI_BY_NAME/abl$hawi_target"
-  [ -b "$hawi_input" ] || hawi_error "Missing android_esp$hawi_target or abl$hawi_target block device" || return 1
-  hawi_trace "Loader input: $hawi_input, bytes=$(blockdev --getsize64 "$hawi_input"), sha256=$(hawi_hash "$hawi_input")"
-  mkdir "$HAWI_WORK/loader" || return 1
-  "$MODDIR/bin/extractfv" -o "$HAWI_WORK/loader" "$hawi_input" || return 1
-  hawi_trace "Extracted LinuxLoader.efi: bytes=$(stat -c %s "$HAWI_WORK/loader/LinuxLoader.efi"), sha256=$(hawi_hash "$HAWI_WORK/loader/LinuxLoader.efi")"
-  "$MODDIR/bin/patch_abl" "$HAWI_WORK/loader/LinuxLoader.efi" "$HAWI_WORK/efisp/boot.efi" || return 1
-  hawi_trace "Patched boot.efi: bytes=$(stat -c %s "$HAWI_WORK/efisp/boot.efi"), sha256=$(hawi_hash "$HAWI_WORK/efisp/boot.efi")"
-  rm -rf "$HAWI_WORK/loader"
-}
 hawi_write_entry() (
   node=$(hawi_node "uefisecapp$1") || exit 1
   current=$(hawi_hash "$node")
@@ -152,50 +141,22 @@ hawi_write_entry() (
 )
 hawi_apply_files() {
   hawi_menu_mounted && hawi_menu_check_geometry || return 1
-  for hawi_file in BOOTENTRIES MENU.ID settings.fat boot.efi tools/ENTRIES tools/RebootTools.efi tools/BLTools.efi tools/ArbTools.efi; do
+  for hawi_file in BOOTENTRIES MENU.ID settings.fat continue.efi tools/ENTRIES tools/RebootTools.efi tools/BLTools.efi tools/ArbTools.efi; do
     [ -f "$HAWI_WORK/efisp/$hawi_file" ] || continue
-    if [ "$hawi_file" = boot.efi ] && [ -f "$HAWI_DEST/boot.efi" ]; then
-      hawi_trace "Backing up boot.efi: sha256=$(hawi_hash "$HAWI_DEST/boot.efi")"
-      mv -f "$HAWI_DEST/boot.efi" "$HAWI_DEST/boot_backup.efi" || return 1
-      if ! hawi_put "$HAWI_WORK/efisp/boot.efi" "$HAWI_DEST/boot.efi"; then
-        if ! mv -f "$HAWI_DEST/boot_backup.efi" "$HAWI_DEST/boot.efi"; then
-          hawi_error 'boot.efi restore failed; boot_backup.efi retained'
-        fi
-        return 1
-      fi
-    else
-      hawi_put "$HAWI_WORK/efisp/$hawi_file" "$HAWI_DEST/$hawi_file" || return 1
-    fi
+    hawi_put "$HAWI_WORK/efisp/$hawi_file" "$HAWI_DEST/$hawi_file" || return 1
   done
-  hawi_put "$MODDIR/bds.efi" "$HAWI_MENU/EFI/Boot/bds.efi" || return 1
+  hawi_put "$MODDIR/bootmenu.efi" "$HAWI_MENU/EFI/Boot/BootMenu.efi" || return 1
+  hawi_put "$MODDIR/mempatch.efi" "$HAWI_MENU/EFI/Boot/MemPatch.efi" || return 1
   sync
 }
-hawi_sync_menu_name() (
-  legacy=0 unknown=0
-  for slot in _a _b; do
-    [ -b "$HAWI_BY_NAME/uefisecapp$slot" ] || continue
-    reference=$("$MODDIR/bin/hawi_ta" --menu-path "$HAWI_BY_NAME/uefisecapp$slot") || {
-      unknown=1
-      continue
-    }
-    reference=$(printf '%s' "$reference" | tr -d '\r')
-    case "$reference" in legacy) legacy=1 ;; bds | none) ;; *) unknown=1 ;; esac
-  done
-  if [ "$legacy" = 1 ]; then
-    hawi_put "$MODDIR/bds.efi" "$HAWI_MENU/EFI/Boot/BootMenu.efi" || exit 1
-  elif [ "$unknown" = 0 ]; then
-    rm -f "$HAWI_MENU/EFI/Boot/BootMenu.efi" || exit 1
-  fi
-  sync
-)
 hawi_run() (
   hawi_action=$1 hawi_target=$2
   case "$hawi_target" in _a | _b) ;; *) exit 1 ;; esac
   case "$hawi_action" in install | ota | entry | debug | debug-entry | menu) ;; *) exit 1 ;; esac
   hawi_trace "Operation: $hawi_action, target=$hawi_target"
   hawi_preflight || exit 1
-  if [ "$hawi_action" = entry ] && [ ! -s "$HAWI_MENU/EFI/Boot/bds.efi" ]; then
-    hawi_error 'Update qmcs before writing the renamed entry'
+  if hawi_legacy_bds; then
+    hawi_error 'The stock qmcs BDS is replaced by an older install; restore the stock qmcs image first'
     exit 1
   fi
   umask 077
@@ -208,7 +169,6 @@ hawi_run() (
   case "$hawi_action" in entry | debug-entry) hawi_update_files=0 ;; esac
   if [ "$hawi_update_files" = 1 ]; then
     hawi_prepare_tools || exit 1
-    if [ "$hawi_action" != menu ]; then hawi_prepare_loader "$hawi_target" || exit 1; fi
   fi
   case "$hawi_action" in debug | debug-entry)
     cp "$HAWI_WORK/uefisecapp.img" "$MODDIR/tmp/uefisecapp.img" || exit 1
@@ -220,10 +180,9 @@ hawi_run() (
   esac
   if [ "$hawi_update_files" = 1 ]; then hawi_apply_files || exit 1; fi
   if [ "$hawi_action" != menu ]; then hawi_write_entry "$hawi_target" || exit 1; fi
-  if [ "$hawi_update_files" = 1 ]; then hawi_sync_menu_name || exit 1; fi
   rm -f "$HAWI_DEST/.ota-hawi_a" "$HAWI_DEST/.ota-hawi_b" \
-    "$HAWI_DEST/secure_fastboot.efi" "$HAWI_DEST/DRIVER.LIST" "$HAWI_DEST/MemPatchDrv.efi" \
-    "$HAWI_MENU/EFI/Boot/DRIVER.LIST" "$HAWI_MENU/EFI/Boot/MemPatchDrv.efi" || exit 1
+    "$HAWI_DEST/secure_fastboot.efi" "$HAWI_DEST/DRIVER.LIST" \
+    "$HAWI_MENU/EFI/Boot/DRIVER.LIST" || exit 1
   printf 'Boot files verified; target=%s\n' "$hawi_target"
 )
 
@@ -260,8 +219,8 @@ if [ "$LANG" = "zh" ]; then
   TEXT_DEBUG_MODE="正在生成预览文件"
   TEXT_DEBUG_DONE="文件已生成，保存在模块 tmp"
   TEXT_PATCH_FAILED="补丁应用失败"
-  TEXT_UPDATING_BDS_TOOLS="正在更新菜单"
-  TEXT_BDS_TOOLS_OK="BDS 已写入 qmcs 目录，efisp 工具已更新"
+  TEXT_UPDATING_BDS_TOOLS="正在更新启动菜单"
+  TEXT_BDS_TOOLS_OK="启动菜单已写入 qmcs 目录，efisp 工具已更新"
   TEXT_SET_RW_FAILED="分区设置可写失败"
   TEXT_ALL_OK="Hawi 修补与读回校验完成"
   TEXT_BUSY="任务正在运行"
@@ -287,8 +246,8 @@ else
   TEXT_DEBUG_MODE="Preparing preview files"
   TEXT_DEBUG_DONE="Debug task completed"
   TEXT_PATCH_FAILED="Patch failed"
-  TEXT_UPDATING_BDS_TOOLS="Updating menu"
-  TEXT_BDS_TOOLS_OK="BDS written to the qmcs directory; efisp tools updated"
+  TEXT_UPDATING_BDS_TOOLS="Updating boot menu"
+  TEXT_BDS_TOOLS_OK="Boot menu written to the qmcs directory; efisp tools updated"
   TEXT_SET_RW_FAILED="setrw failed"
   TEXT_ALL_OK="Hawi patching and readback verification completed"
   TEXT_BUSY="Task running"

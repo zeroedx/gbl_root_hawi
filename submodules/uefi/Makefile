@@ -7,7 +7,7 @@ clean:
 build:
 	cp -r ./Conf ./edk2/
 	rm -rf edk2/Build/RELEASE_CLANG35
-	rm -f ./build/BDS.efi
+	rm -f ./build/BootMenu.efi
 	bash -c 'cd edk2 && . ./edksetup.sh && make BOARD_BOOTLOADER_PRODUCT_NAME=hawi TARGET_ARCHITECTURE=AARCH64 TARGET=RELEASE \
   		CLANG_BIN=/usr/bin/ CLANG_PREFIX=aarch64-linux-gnu- VERIFIED_BOOT_ENABLED=1 \
   		VERIFIED_BOOT_LE=0 AB_RETRYCOUNT_DISABLE=0 TARGET_BOARD_TYPE_AUTO=0 \
@@ -20,13 +20,13 @@ build:
 		exit 1; \
 	fi
 	mkdir -p ./build
-	cp edk2/Build/RELEASE_CLANG35/AARCH64/LinuxLoader.efi ./build/BDS.efi
-	@size=$$(wc -c < ./build/BDS.efi); \
+	cp edk2/Build/RELEASE_CLANG35/AARCH64/LinuxLoader.efi ./build/BootMenu.efi
+	@size=$$(wc -c < ./build/BootMenu.efi); \
 	if [ "$$size" -ge 1048576 ]; then \
-		echo "BDS.efi is $$size bytes; boot image size limit exceeded"; \
+		echo "BootMenu.efi is $$size bytes; boot image size limit exceeded"; \
 		exit 1; \
 	fi
-	@echo "BDS built successfully: build/BDS.efi"
+	@echo "Boot menu built successfully: build/BootMenu.efi"
 
 
 
@@ -42,18 +42,23 @@ tools:
   		REMOVE_CARVEOUT_REGION=1 QSPA_BOOTCONFIG_ENABLE=1 USER_BUILD_VARIANT=0 TEST_ADAPTER=1 \
   		PREBUILT_HOST_TOOLS="BUILD_CC=clang BUILD_CXX=clang++ LDPATH=-fuse-ld=lld BUILD_AR=llvm-ar"' || true
 	@TOOLS_DIR=edk2/Build/AndroidToolsPkg/RELEASE_CLANG35/AARCH64; \
-	if [ ! -f $$TOOLS_DIR/RebootTools.efi ] || [ ! -f $$TOOLS_DIR/ArbTools.efi ] || [ ! -f $$TOOLS_DIR/BLTools.efi ]; then \
-		echo "AndroidToolsPkg build failed"; \
-		exit 1; \
-	fi
+	for tool in RebootTools ArbTools BLTools Continue MemPatchDrv; do \
+		if [ ! -f $$TOOLS_DIR/$$tool.efi ]; then \
+			echo "AndroidToolsPkg build failed: $$tool"; \
+			exit 1; \
+		fi; \
+	done
 	mkdir -p ./build
 	cp edk2/Build/AndroidToolsPkg/RELEASE_CLANG35/AARCH64/RebootTools.efi ./build/RebootTools.efi
 	cp edk2/Build/AndroidToolsPkg/RELEASE_CLANG35/AARCH64/ArbTools.efi ./build/ArbTools.efi
 	cp edk2/Build/AndroidToolsPkg/RELEASE_CLANG35/AARCH64/BLTools.efi ./build/BLTools.efi
-	@echo "AndroidTools built successfully: build/RebootTools.efi build/ArbTools.efi build/BLTools.efi"
+	cp edk2/Build/AndroidToolsPkg/RELEASE_CLANG35/AARCH64/Continue.efi ./build/Continue.efi
+	cp edk2/Build/AndroidToolsPkg/RELEASE_CLANG35/AARCH64/MemPatchDrv.efi ./build/MemPatchDrv.efi
+	@echo "AndroidTools built successfully: build/RebootTools.efi build/ArbTools.efi build/BLTools.efi build/Continue.efi build/MemPatchDrv.efi"
 
 tools-clean:
 	bash -c 'cd edk2 && . ./edksetup.sh && make tools-clean TARGET_ARCHITECTURE=AARCH64 TARGET=RELEASE \
   		CLANG_BIN=/usr/bin/ CLANG_PREFIX=aarch64-linux-gnu- \
   		PREBUILT_HOST_TOOLS="BUILD_CC=clang BUILD_CXX=clang++ LDPATH=-fuse-ld=lld BUILD_AR=llvm-ar"' || true
-	rm -f ./build/RebootTools.efi ./build/ArbTools.efi ./build/BLTools.efi || true
+	rm -f ./build/RebootTools.efi ./build/ArbTools.efi ./build/BLTools.efi \
+		./build/Continue.efi ./build/MemPatchDrv.efi || true

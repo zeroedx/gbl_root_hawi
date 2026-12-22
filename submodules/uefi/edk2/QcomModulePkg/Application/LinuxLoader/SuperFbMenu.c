@@ -16,6 +16,10 @@
 #include <Library/UefiLib.h>
 #include <Protocol/SimpleTextIn.h>
 
+/* Stable ASCII marker: the installer looks for it to tell this application
+   apart from the stock BDS before it writes to qmcs. Keep the text unchanged. */
+GLOBAL_REMOVE_IF_UNREFERENCED STATIC CONST CHAR8  mSfbIdentity[] = "HAWI-SFB-MENU-1";
+
 
 CONST CHAR8 *gSfbMenuModuleTag = "SuperFbMenu";
 
@@ -624,6 +628,9 @@ SfbRunMenuLevel (IN CONST CHAR16 *Prefix, IN UINTN Depth)
       if (EFI_ERROR (Status)) {
         SfbReportStatus (L"Boot failed", Status);
       }
+      if (SfbHandoverRequested ()) {
+        goto Done;
+      }
       Rebuild = TRUE;
       break;
     }
@@ -643,8 +650,25 @@ BOOLEAN
 SfbRunBootMenu (VOID)
 {
 
+  DEBUG ((EFI_D_INFO, "SFB: %a\n", mSfbIdentity));
   SfbRefreshEntries ();
   return SfbRunMenuLevel (L"", 0);
+}
+
+STATIC BOOLEAN  mSfbHandoverRequested = FALSE;
+
+/* An image that returns EFI_WARN_STALE_DATA asks for the next boot option,
+   which is the stock loader. The flag carries that request out of the menu. */
+VOID
+SfbRequestHandover (VOID)
+{
+  mSfbHandoverRequested = TRUE;
+}
+
+BOOLEAN
+SfbHandoverRequested (VOID)
+{
+  return mSfbHandoverRequested;
 }
 
 VOID
