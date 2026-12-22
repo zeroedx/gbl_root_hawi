@@ -30,7 +30,12 @@ hawi_current() { case "$(getprop ro.boot.slot_suffix)" in _a) echo _a ;; _b) ech
 hawi_platform() { gbl_platform hawi; }
 
 hawi_is_installed() { [ -s "$HAWI_MENU/EFI/Boot/BootMenu.efi" ] && [ -s "$HAWI_MENU/EFI/Boot/MemPatch.efi" ] && [ -s "$HAWI_DEST/continue.efi" ]; }
-hawi_legacy_bds() { [ -s "$HAWI_MENU/EFI/Boot/bds.efi" ] && "$MODDIR/bin/hawi_ta" --has-string "$HAWI_MENU/EFI/Boot/bds.efi" HAWI-SFB-MENU; }
+hawi_drop_legacy_bds() {
+  [ -s "$HAWI_MENU/EFI/Boot/bds.efi" ] || return 0
+  "$MODDIR/bin/hawi_ta" --has-string "$HAWI_MENU/EFI/Boot/bds.efi" HAWI-SFB-MENU || return 0
+  hawi_trace 'Removing the qmcs BDS left behind by an older install'
+  rm -f "$HAWI_MENU/EFI/Boot/bds.efi" && sync
+}
 hawi_node() {
   case "$1" in qmcs | uefisecapp_a | uefisecapp_b) ;; *) return 1 ;; esac
   [ -b "$HAWI_BY_NAME/$1" ] && readlink -f "$HAWI_BY_NAME/$1"
@@ -155,10 +160,7 @@ hawi_run() (
   case "$hawi_action" in install | ota | entry | debug | debug-entry | menu) ;; *) exit 1 ;; esac
   hawi_trace "Operation: $hawi_action, target=$hawi_target"
   hawi_preflight || exit 1
-  if hawi_legacy_bds; then
-    hawi_error 'The stock qmcs BDS is replaced by an older install; restore the stock qmcs image first'
-    exit 1
-  fi
+  hawi_drop_legacy_bds || hawi_error 'Cannot remove the legacy qmcs BDS' || exit 1
   umask 077
   mkdir -p "$MODDIR/tmp" || exit 1
   HAWI_WORK=$(mktemp -d "$MODDIR/tmp/work.XXXXXX") || exit 1

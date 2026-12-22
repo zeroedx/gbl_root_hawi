@@ -7,6 +7,9 @@
 - 新增 `MEMPATCH.LOG`（驱动，每次启动重写）与 `MEMPATCH.BOOT.LOG`（菜单），记录驱动加载结果、签名偏移与交接状态；qmcs 上存在 `MEMPATCH.OFF` 时驱动只扫描不写内存。
 - 菜单加入启动会话保护：同一次启动内被固件再次调用时直接交回，不再重复运行菜单与驱动。
 - 内存补丁范围仍只有原厂 `AvbSlotVerify` 放行逻辑：不替换原厂 LinuxLoader，不触碰 `keymaster`/RPMB，`android_esp` 保持原厂，QTVM 认证链完整执行。
+- 安装时删除旧方案留在 qmcs 的替换 `bds.efi` 后继续，不再中止安装。
+- 卸载时删除安装程序写入 qmcs 与 `persist/efisp` 的启动文件和运行日志；原厂 UefiSecApp 需自行刷回。
+- README 的下载、文档与应用链接改指本仓库。
 
 ## 2.0.0
 

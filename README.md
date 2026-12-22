@@ -1,6 +1,6 @@
 # GBL Root Hawi
 
-[中文](README_zh.md) · [Downloads](https://github.com/cvhhji/gbl_root_hawi/releases/latest) · [Wiki](https://github.com/cvhhji/gbl_root_hawi/wiki) · [Android app](https://github.com/cvhhji/gbl_root_manager)
+[中文](README_zh.md) · [Downloads](https://github.com/zeroedx/gbl_root_hawi/releases/latest) · [Wiki](https://github.com/zeroedx/gbl_root_hawi/wiki) · [Android app](https://github.com/cvhhji/gbl_root_manager)
 
 Bootloader patches, a boot menu, and image tools for Hawi. Adapted from [Canoe](https://github.com/cvhhji/gbl_root_canoe), using the device's own UefiSecApp and the stock Android loader while preserving existing qmcs files. Maintained by zaomi.
 
@@ -12,7 +12,7 @@ Stock UEFI + patched current-slot UefiSecApp
   -> stock BDS + stock LinuxLoader          (never replaced)
 ```
 
-On Hawi, **BDS and LinuxLoader are stock files in qmcs**. The menu is a separate application installed next to them, and `qmcs:/EFI/Boot/MemPatch.efi` is a resident driver that patches the stock loader **in memory** while it loads: the AVB wrapper is rewritten to accept a modified `init_boot`, and nothing on disk changes. Because the loader, its signature, and its QTVM setup run untouched, the QTVM attestation chain still completes and face unlock keeps working. An older BDS replacement scheme is not compatible: the installer refuses to write to qmcs when it detects a replaced BDS. Hawi does not downgrade ABL or copy UefiSecApp between slots.
+On Hawi, **BDS and LinuxLoader are stock files in qmcs**. The menu is a separate application installed next to them, and `qmcs:/EFI/Boot/MemPatch.efi` is a resident driver that patches the stock loader **in memory** while it loads: the AVB wrapper is rewritten to accept a modified `init_boot`, and nothing on disk changes. Because the loader, its signature, and its QTVM setup run untouched, the QTVM attestation chain still completes and face unlock keeps working. An older BDS replacement scheme is not compatible: when the installer finds the replaced BDS an older version left in qmcs, it deletes that file before writing, so the firmware never boots it. Hawi does not downgrade ABL or copy UefiSecApp between slots.
 
 ## Compatibility
 
@@ -29,9 +29,9 @@ A matching SoC alone does not establish firmware compatibility. Image features, 
 | `toolkit_linux.zip` | Linux image tools |
 | `toolkit_android.zip` | Standalone Android arm64 tools |
 
-Download from [Releases](https://github.com/cvhhji/gbl_root_hawi/releases/latest). [EFI Manager](https://github.com/cvhhji/gbl_root_manager/releases/latest) can deploy and manage components with root; no module is required first.
+Download from [Releases](https://github.com/zeroedx/gbl_root_hawi/releases/latest). [EFI Manager](https://github.com/cvhhji/gbl_root_manager/releases/latest) can deploy and manage components with root; no module is required first.
 
-The module asks for a language, optional first-stage and vendor_boot patches, then an installation mode. First deployment patches the **current slot's own UefiSecApp**, then writes the menu and the memory-patch driver into qmcs and the handover stub into `persist/efisp`. Module-only updates keep existing menu settings. See [Installation](https://github.com/cvhhji/gbl_root_hawi/wiki/Installation).
+The module asks for a language, optional first-stage and vendor_boot patches, then an installation mode. First deployment patches the **current slot's own UefiSecApp**, then writes the menu and the memory-patch driver into qmcs and the handover stub into `persist/efisp`. Module-only updates keep existing menu settings. See [Installation](https://github.com/zeroedx/gbl_root_hawi/wiki/Installation).
 
 ## Image tools
 
@@ -45,13 +45,13 @@ images/
 
 Double-click `build.bat` on Windows, run `bash build.sh` on Linux, or execute `build.sh` in an Android file manager. Each available input is processed; missing inputs are skipped.
 
-Patched `uefisecapp.img` and `qmcs.img` go to the toolkit root; `efisp/` receives `settings.fat`, `continue.efi`, and the tool entries. Repeated runs preserve existing menu settings. Toolkits generate files for manual installation; use the module or app to update mounted phone filesystems. See [Toolkits](https://github.com/cvhhji/gbl_root_hawi/wiki/Toolkits).
+Patched `uefisecapp.img` and `qmcs.img` go to the toolkit root; `efisp/` receives `settings.fat`, `continue.efi`, and the tool entries. Repeated runs preserve existing menu settings. Toolkits generate files for manual installation; use the module or app to update mounted phone filesystems. See [Toolkits](https://github.com/zeroedx/gbl_root_hawi/wiki/Toolkits).
 
 ## Partition patches and OTA
 
 The first-stage patch changes initial mount verification in `init_boot`, allowing modified checked partitions to be mounted. It supports stock `init` and root's saved `init.real`, preserving the rest of the ramdisk. The vendor_boot patch changes how `oplus_secure_guard_new` is loaded and is **for OnePlus devices only**. Both patches are optional.
 
-After an OTA and before rebooting, patch the other slot's own UefiSecApp. Slot A targets B; B targets A. Update qmcs is enabled by default. Select first-stage and vendor_boot if needed for the new firmware. Both the module and app can repeat the operation and verify each write by readback. See [OTA](https://github.com/cvhhji/gbl_root_hawi/wiki/OTA).
+After an OTA and before rebooting, patch the other slot's own UefiSecApp. Slot A targets B; B targets A. Update qmcs is enabled by default. Select first-stage and vendor_boot if needed for the new firmware. Both the module and app can repeat the operation and verify each write by readback. See [OTA](https://github.com/zeroedx/gbl_root_hawi/wiki/OTA).
 
 The module does not retain partition-image backups. EFI Manager can export backups to Downloads when its optional switch is enabled; it is off by default.
 
@@ -85,6 +85,6 @@ python3 -m pip install setuptools tree-sitter-language-pack==1.29.0
 make target_magisk_module
 ```
 
-Other targets: `target_toolkit_windows`, `target_toolkit_linux`, `target_toolkit_android`, and `target_android_app_payload`. See [Building](https://github.com/cvhhji/gbl_root_hawi/wiki/Building).
+Other targets: `target_toolkit_windows`, `target_toolkit_linux`, `target_toolkit_android`, and `target_android_app_payload`. See [Building](https://github.com/zeroedx/gbl_root_hawi/wiki/Building).
 
 [Changelog](CHANGELOG.md) · [Contributors](Contributors.md) · [Source notices](NOTICE.md) · [License](LICENSE)
