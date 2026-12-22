@@ -223,16 +223,12 @@ if [ "$LANG" = "zh" ]; then
   TEXT_PATCH_FAILED="补丁应用失败"
   TEXT_UPDATING_BDS_TOOLS="正在更新启动菜单"
   TEXT_BDS_TOOLS_OK="启动菜单已写入 qmcs 目录，efisp 工具已更新"
-  TEXT_SET_RW_FAILED="分区设置可写失败"
   TEXT_ALL_OK="Hawi 修补与读回校验完成"
   TEXT_BUSY="任务正在运行"
   TEXT_LOG_CLEARED="日志已清空"
   TEXT_PATCH_START="分区修补任务运行中"
   TEXT_PATCH_FIRST_STAGE_START="修补 first-stage（init_boot）"
   TEXT_PATCH_FIRST_STAGE_DONE="first-stage 修补完成"
-  TEXT_PATCH_VENDORBOOT_START="屏蔽 oplus_secure_guard_new（vendor_boot）"
-  TEXT_PATCH_VENDORBOOT_DONE="oplus_secure_guard_new（vendor_boot）屏蔽完成"
-  TEXT_PATCH_DEBUG_SAVE="调试模式：跳过实际刷写"
   TEXT_PATCH_NO_SELECTED="未勾选任何需要修补的分区"
   TEXT_PATCH_ERR="分区修补出错"
   TEXT_PATCH_DONE="分区修补任务已完成"
@@ -250,16 +246,12 @@ else
   TEXT_PATCH_FAILED="Patch failed"
   TEXT_UPDATING_BDS_TOOLS="Updating boot menu"
   TEXT_BDS_TOOLS_OK="Boot menu written to the qmcs directory; efisp tools updated"
-  TEXT_SET_RW_FAILED="setrw failed"
   TEXT_ALL_OK="Hawi patching and readback verification completed"
   TEXT_BUSY="Task running"
   TEXT_LOG_CLEARED="Log cleared"
   TEXT_PATCH_START="Partition patch task running"
   TEXT_PATCH_FIRST_STAGE_START="Patch first-stage (init_boot)"
   TEXT_PATCH_FIRST_STAGE_DONE="First-stage patched"
-  TEXT_PATCH_VENDORBOOT_START="Block oplus_secure_guard_new (vendor_boot)"
-  TEXT_PATCH_VENDORBOOT_DONE="oplus_secure_guard_new (vendor_boot) blocked"
-  TEXT_PATCH_DEBUG_SAVE="Debug mode: skip actual flash"
   TEXT_PATCH_NO_SELECTED="No partition selected for patching"
   TEXT_PATCH_ERR="Partition patch error"
   TEXT_PATCH_DONE="Partition patch task completed"
@@ -268,10 +260,8 @@ else
 fi
 
 RUNTIME_DIR="$MODDIR/tmp"
-BY_NAME_DIR="/dev/block/by-name"
 PERSIST_MNT="/mnt/vendor/persist"
 LOG_FILE="$RUNTIME_DIR/flash.log"
-COMMAND_LOG="$RUNTIME_DIR/command.log"
 STATE_FILE="$RUNTIME_DIR/state"
 MESSAGE_FILE="$RUNTIME_DIR/message"
 UPDATED_FILE="$RUNTIME_DIR/updated"
@@ -311,34 +301,6 @@ write_log() {
   echo "[$(timestamp)] $*" >>"$LOG_FILE"
 }
 
-log_failure_reason() {
-  _failure_label="$1"
-  _failure_file="$2"
-  _failure_reason=""
-  if [ -s "$_failure_file" ]; then
-    _failure_reason=$(sed '/^[[:space:]]*$/d' "$_failure_file" | tail -n 1 | tr '\r\n' ' ' | cut -c 1-240)
-  fi
-  if [ -n "$_failure_reason" ]; then
-    write_log "$_failure_label: $_failure_reason"
-  else
-    write_log "$_failure_label"
-  fi
-}
-
-run_quiet() (
-  _quiet_failure="$1"
-  shift
-  : >"$COMMAND_LOG"
-  "$@" >"$COMMAND_LOG" 2>&1
-  _quiet_result=$?
-  [ ! -s "$COMMAND_LOG" ] || cat "$COMMAND_LOG" >>"$LOG_FILE"
-  if [ "$_quiet_result" -ne 0 ]; then
-    log_failure_reason "$_quiet_failure" "$COMMAND_LOG"
-  fi
-  rm -f "$COMMAND_LOG"
-  return "$_quiet_result"
-)
-
 detect_current_slot() {
   case "$(getprop ro.boot.slot_suffix 2>/dev/null)" in
   _a) echo _a ;;
@@ -355,34 +317,6 @@ other_slot() {
   esac
 }
 
-slot_suffix_to_letter() {
-  echo "${1#_}"
-}
-
-partition_path() { echo "$BY_NAME_DIR/$1$2"; }
-
-set_partition_writable() {
-  _partition="$1"
-  if [ ! -b "$_partition" ]; then
-    write_log "block device not found: $_partition"
-    return 1
-  fi
-
-  _attempt=1
-  while [ "$_attempt" -le 3 ]; do
-    : >"$COMMAND_LOG"
-    if blockdev --setrw "$_partition" >"$COMMAND_LOG" 2>&1; then
-      rm -f "$COMMAND_LOG"
-      return 0
-    fi
-    sync
-    sleep 1
-    _attempt=$((_attempt + 1))
-  done
-  log_failure_reason "$TEXT_SET_RW_FAILED: $_partition" "$COMMAND_LOG"
-  rm -f "$COMMAND_LOG"
-  return 1
-}
 
 current_pid() {
   [ -f "$PID_FILE" ] || return 1
@@ -394,7 +328,7 @@ current_pid() {
   return 1
 }
 
-cleanup_lock() { rm -rf "$LOCK_DIR" "$PID_FILE" "$COMMAND_LOG" "$RUNTIME_DIR/patch.log"; efi_operation_release; }
+cleanup_lock() { rm -rf "$LOCK_DIR" "$PID_FILE"; efi_operation_release; }
 
 print_status() {
   ensure_runtime
@@ -426,7 +360,7 @@ validate_patch_args() (
     *) item=$remaining; remaining="" ;;
     esac
     case "$item" in
-    '' | first_stage=0 | first_stage=1 | vendor_boot=0 | vendor_boot=1 | debug=0 | debug=1 | qmcs=0 | qmcs=1) ;;
+    '' | first_stage=0 | first_stage=1 | debug=0 | debug=1 | qmcs=0 | qmcs=1) ;;
     *) write_log 'Unsupported patch option'; return 1 ;;
     esac
   done
@@ -438,22 +372,16 @@ exec_patch_by_args() (
   validate_patch_args "$arg_str" || return 1
   hawi_platform >/dev/null || { write_log 'Unsupported platform'; return 1; }
   gbl_platform hawi >/dev/null || { write_log 'Unsupported chipset platform'; return 1; }
-  case ",$arg_str," in
-  *,vendor_boot=1,*) gbl_vendor_boot_supported || { write_log 'vendor_boot patch is only available on OnePlus devices'; return 1; } ;;
-  esac
-  arg_vendor_boot=0
   arg_first_stage=0
   arg_debug=0
-  case ",$arg_str," in *,vendor_boot=1,*) arg_vendor_boot=1 ;; esac
   case ",$arg_str," in *,first_stage=1,*) arg_first_stage=1 ;; esac
   case ",$arg_str," in *,debug=1,*) arg_debug=1 ;; esac
-  if [ "$arg_vendor_boot" != 1 ] && [ "$arg_first_stage" != 1 ]; then
+  if [ "$arg_first_stage" != 1 ]; then
     write_log "$TEXT_PATCH_NO_SELECTED"
     return 2
   fi
   target_slot_suffix=${slot_override:-$(detect_current_slot)}
   case "$target_slot_suffix" in _a | _b) ;; *) write_log "$TEXT_NO_SLOT"; return 1 ;; esac
-  slot_letter=$(slot_suffix_to_letter "$target_slot_suffix")
   if [ "$arg_first_stage" = 1 ]; then
     write_log "$TEXT_PATCH_FIRST_STAGE_START ($TEXT_PATCH_SLOT: $target_slot_suffix)"
     first_stage_mode=apply
@@ -463,19 +391,6 @@ exec_patch_by_args() (
       return 1
     fi
     write_log "$TEXT_PATCH_FIRST_STAGE_DONE ($TEXT_PATCH_SLOT: $target_slot_suffix)"
-  fi
-  if [ "$arg_vendor_boot" = 1 ]; then
-    write_log "$TEXT_PATCH_VENDORBOOT_START ($TEXT_PATCH_SLOT: $target_slot_suffix)"
-    if [ "$arg_debug" = 1 ]; then
-      write_log "$TEXT_PATCH_DEBUG_SAVE"
-    else
-      patch_partition=$(partition_path vendor_boot "$target_slot_suffix")
-      set_partition_writable "$patch_partition" || return 1
-      [ -x "$BINDIR/patch_tools" ] || { write_log "$TEXT_BIN_NOT_FOUND: patch_tools"; return 1; }
-      cd "$BINDIR" || return 1
-      run_quiet "$TEXT_PATCH_ERR" "$BINDIR/patch_tools" patch_vendor "$slot_letter" || return 1
-    fi
-    write_log "$TEXT_PATCH_VENDORBOOT_DONE ($TEXT_PATCH_SLOT: $target_slot_suffix)"
   fi
 )
 
@@ -661,7 +576,7 @@ run_flash() {
     return 1
   fi
   selected_patch=0
-  case ",$patch_args," in *,vendor_boot=1,* | *,first_stage=1,*) selected_patch=1 ;; esac
+  case ",$patch_args," in *,first_stage=1,*) selected_patch=1 ;; esac
   if [ "$selected_patch" = 1 ]; then
     if ! exec_patch_by_args "$patch_args" "$target_slot"; then
       write_state error "$TEXT_PATCH_ERR"

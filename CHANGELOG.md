@@ -10,6 +10,7 @@
 - 安装时删除旧方案留在 qmcs 的替换 `bds.efi` 后继续，不再中止安装。
 - 卸载时删除安装程序写入 qmcs 与 `persist/efisp` 的启动文件和运行日志；原厂 UefiSecApp 需自行刷回。
 - README 的下载、文档与应用链接改指本仓库。
+- 删除 `oplus_secure_guard_new`（vendor_boot）修补：脚本、WebUI 选项和对应文案一并移除，安装流程只剩语言、first-stage 与部署模式三步。
 
 ## 2.0.0
 

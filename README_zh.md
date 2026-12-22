@@ -18,7 +18,7 @@ Hawi 的 **BDS 与 LinuxLoader 都保持原厂状态**。菜单是安装在其�
 
 按芯片平台识别 `SM8950`、`SM8975`，不限制设备型号。设备需要 root、兼容的 UefiSecApp，以及已挂载的 `qmcs` 和 `persist`。请尽量解锁设备 BL 使用；内核中的 Baseband Guard 可能阻止写入。
 
-同芯片不代表所有固件都兼容。工具会检查输入特征、分区和 qmcs 的文件系统几何；无法确认时停止处理。小米等其他品牌跳过一加专用补丁，vendor_boot 修补仍仅限一加。
+同芯片不代表所有固件都兼容。工具会检查输入特征、分区和 qmcs 的文件系统几何；无法确认时停止处理。
 
 ## 下载与安装
 
@@ -31,7 +31,7 @@ Hawi 的 **BDS 与 LinuxLoader 都保持原厂状态**。菜单是安装在其�
 
 从 [Release](https://github.com/zeroedx/gbl_root_hawi/releases/latest) 下载。也可安装 [EFI Manager](https://github.com/cvhhji/gbl_root_manager/releases/latest)，获取 root 后直接部署和管理，无需先装模块。
 
-模块安装时依次选择语言、first-stage、vendor_boot，再选择是否首次部署。首次部署处理**当前槽自身的 UefiSecApp**，把菜单与内存补丁驱动写入 qmcs，把引导桩写入 `persist/efisp`。仅更新模块会保留现有菜单设置。具体步骤见 [安装指南](https://github.com/zeroedx/gbl_root_hawi/wiki/Installation)。
+模块安装时依次选择语言、是否修补 first-stage，再选择是否首次部署。首次部署处理**当前槽自身的 UefiSecApp**，把菜单与内存补丁驱动写入 qmcs，把引导桩写入 `persist/efisp`。仅更新模块会保留现有菜单设置。具体步骤见 [安装指南](https://github.com/zeroedx/gbl_root_hawi/wiki/Installation)。
 
 ## 一键修补工具
 
@@ -49,9 +49,9 @@ Windows 双击 `build.bat`；Linux 运行 `bash build.sh`；Android 用支持脚
 
 ## 分区修补与 OTA
 
-first-stage 修补 `init_boot` 中 Android 首次挂载阶段的校验，使修改过、受校验的分区也能挂载。支持官方 `init` 和 root 保存的 `init.real`，保留其余 ramdisk。vendor_boot 修补用于处理 `oplus_secure_guard_new`，**仅限一加设备使用**。两项均可单独选择。
+first-stage 修补 `init_boot` 中 Android 首次挂载阶段的校验，使修改过、受校验的分区也能挂载。支持官方 `init` 和 root 保存的 `init.real`，保留其余 ramdisk。该修补为可选项。
 
-OTA 安装完成、重启前，处理另一槽自身的 UefiSecApp。当前 A 对应目标 B，当前 B 对应目标 A。“更新 qmcs”默认开启；first-stage、vendor_boot 按本次需要勾选。Hawi 的模块和应用均可重新执行，写入后读回校验。见 [OTA 更新](https://github.com/zeroedx/gbl_root_hawi/wiki/OTA)。
+OTA 安装完成、重启前，处理另一槽自身的 UefiSecApp。当前 A 对应目标 B，当前 B 对应目标 A。“更新 qmcs”默认开启；first-stage 按本次需要勾选。Hawi 的模块和应用均可重新执行，写入后读回校验。见 [OTA 更新](https://github.com/zeroedx/gbl_root_hawi/wiki/OTA)。
 
 模块不保存分区镜像备份。EFI Manager 可在设置中开启备份，默认关闭，开启后导出到下载目录。
 

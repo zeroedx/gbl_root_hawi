@@ -18,7 +18,7 @@ On Hawi, **BDS and LinuxLoader are stock files in qmcs**. The menu is a separate
 
 Platform detection accepts `SM8950` and `SM8975`, without a model whitelist. Root, a compatible UefiSecApp image, and mounted `qmcs` and `persist` filesystems are required. An unlocked bootloader is recommended. Baseband Guard in the kernel can block writes.
 
-A matching SoC alone does not establish firmware compatibility. Image features, partitions, and qmcs geometry are checked before writes. OnePlus-specific patches are optional on other brands, including Xiaomi. The vendor_boot patch remains OnePlus-only.
+A matching SoC alone does not establish firmware compatibility. Image features, partitions, and qmcs geometry are checked before writes.
 
 ## Downloads and installation
 
@@ -31,7 +31,7 @@ A matching SoC alone does not establish firmware compatibility. Image features, 
 
 Download from [Releases](https://github.com/zeroedx/gbl_root_hawi/releases/latest). [EFI Manager](https://github.com/cvhhji/gbl_root_manager/releases/latest) can deploy and manage components with root; no module is required first.
 
-The module asks for a language, optional first-stage and vendor_boot patches, then an installation mode. First deployment patches the **current slot's own UefiSecApp**, then writes the menu and the memory-patch driver into qmcs and the handover stub into `persist/efisp`. Module-only updates keep existing menu settings. See [Installation](https://github.com/zeroedx/gbl_root_hawi/wiki/Installation).
+The module asks for a language, whether to patch first-stage, then an installation mode. First deployment patches the **current slot's own UefiSecApp**, then writes the menu and the memory-patch driver into qmcs and the handover stub into `persist/efisp`. Module-only updates keep existing menu settings. See [Installation](https://github.com/zeroedx/gbl_root_hawi/wiki/Installation).
 
 ## Image tools
 
@@ -49,9 +49,9 @@ Patched `uefisecapp.img` and `qmcs.img` go to the toolkit root; `efisp/` receive
 
 ## Partition patches and OTA
 
-The first-stage patch changes initial mount verification in `init_boot`, allowing modified checked partitions to be mounted. It supports stock `init` and root's saved `init.real`, preserving the rest of the ramdisk. The vendor_boot patch changes how `oplus_secure_guard_new` is loaded and is **for OnePlus devices only**. Both patches are optional.
+The first-stage patch changes initial mount verification in `init_boot`, allowing modified checked partitions to be mounted. It supports stock `init` and root's saved `init.real`, preserving the rest of the ramdisk. The patch is optional.
 
-After an OTA and before rebooting, patch the other slot's own UefiSecApp. Slot A targets B; B targets A. Update qmcs is enabled by default. Select first-stage and vendor_boot if needed for the new firmware. Both the module and app can repeat the operation and verify each write by readback. See [OTA](https://github.com/zeroedx/gbl_root_hawi/wiki/OTA).
+After an OTA and before rebooting, patch the other slot's own UefiSecApp. Slot A targets B; B targets A. Update qmcs is enabled by default. Select first-stage if needed for the new firmware. Both the module and app can repeat the operation and verify each write by readback. See [OTA](https://github.com/zeroedx/gbl_root_hawi/wiki/OTA).
 
 The module does not retain partition-image backups. EFI Manager can export backups to Downloads when its optional switch is enabled; it is off by default.
 
