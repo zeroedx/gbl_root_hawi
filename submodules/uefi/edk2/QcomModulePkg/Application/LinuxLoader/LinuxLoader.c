@@ -70,8 +70,11 @@
 #include "AutoGen.h"
 #include "LinuxLoaderLib.h"
 #include <FastbootLib/FastbootMain.h>
+#include <Guid/FileInfo.h>
+#include <Library/DevicePathLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PartitionTableUpdate.h>
+#include <Library/PrintLib.h>
 #include <Library/ShutdownServices.h>
 #include <Library/StackCanary.h>
 #include "Library/ThreadStack.h"
@@ -86,6 +89,17 @@
 #define MAX_NUM_FS 10
 #define DEFAULT_STACK_CHK_GUARD 0xc0c0c0c0
 #define BOOT_MENU_KEY_TIMEOUT_MS 2000
+
+/* Installed for the lifetime of the boot: a second start of this image means
+   the firmware came back to us, and it must then fall through instead of
+   running the menu (and the resident driver) a second time. */
+STATIC EFI_GUID  mSfbSessionGuardGuid = {
+  0x2f6b91c4, 0x5d38, 0x4a12,
+  { 0x8e, 0x47, 0x1b, 0x9a, 0x63, 0x05, 0xc8, 0x2d }
+};
+
+STATIC EFI_HANDLE  mSfbLogVolume = NULL;
+STATIC BOOLEAN     mSfbLogStarted = FALSE;
 
 
 
@@ -190,6 +204,138 @@ WaitForVolumeUpKey (IN UINT32 TimeoutMs)
   return KeyDetected;
 }
 
+STATIC
+VOID
+SfbLogWrite (
+  IN CONST CHAR8  *Text,
+  IN BOOLEAN       Truncate
+  )
+{
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *File;
+  UINTN                             Size;
+
+  if (mSfbLogVolume == NULL) {
+    return;
+  }
+  if (EFI_ERROR (gBS->HandleProtocol (mSfbLogVolume, &gEfiSimpleFileSystemProtocolGuid,
+                                      (VOID **)&Fs))) {
+    return;
+  }
+  if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
+    return;
+  }
+  if (Truncate) {
+    if (!EFI_ERROR (Root->Open (Root, &File, L"\\MEMPATCH.BOOT.LOG",
+                                EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0))) {
+      (VOID)File->Delete (File);
+    }
+  }
+  if (!EFI_ERROR (Root->Open (Root, &File, L"\\MEMPATCH.BOOT.LOG",
+                              EFI_FILE_MODE_CREATE | EFI_FILE_MODE_READ |
+                                EFI_FILE_MODE_WRITE, 0))) {
+    if (!Truncate) {
+      (VOID)File->SetPosition (File, MAX_UINT64);
+    }
+    Size = AsciiStrLen (Text);
+    (VOID)File->Write (File, &Size, (VOID *)Text);
+    (VOID)File->Flush (File);
+    (VOID)File->Close (File);
+  }
+  (VOID)Root->Close (Root);
+}
+
+VOID
+SfbBootLog (
+  IN CONST CHAR8  *Format,
+  ...
+  )
+{
+  CHAR8    Line[256];
+  VA_LIST  Marker;
+
+  VA_START (Marker, Format);
+  AsciiVSPrint (Line, sizeof (Line), Format, Marker);
+  VA_END (Marker);
+  SfbLogWrite (Line, FALSE);
+}
+
+STATIC
+EFI_STATUS
+SfbLoadDriver (
+  IN  EFI_HANDLE       Volume,
+  IN  CONST CHAR16    *Path,
+  IN  EFI_HANDLE       Parent,
+  OUT EFI_HANDLE      *ImageHandle
+  )
+{
+  EFI_STATUS                       Status;
+  EFI_DEVICE_PATH_PROTOCOL        *DevicePath;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs;
+  EFI_FILE_PROTOCOL               *Root;
+  EFI_FILE_PROTOCOL               *File;
+  EFI_FILE_INFO                   *Info;
+  UINTN                            InfoSize;
+  UINTN                            ReadSize;
+  VOID                            *Buffer;
+
+  DevicePath = FileDevicePath (Volume, (CHAR16 *)Path);
+  if (DevicePath == NULL) {
+    return EFI_OUT_OF_RESOURCES;
+  }
+  Status = gBS->LoadImage (FALSE, Parent, DevicePath, NULL, 0, ImageHandle);
+  if (!EFI_ERROR (Status)) {
+    FreePool (DevicePath);
+    return Status;
+  }
+
+  /* A path-only load of a boot service driver is refused on this platform;
+     retry from a buffer while keeping the device path attached. */
+  Buffer = NULL;
+  Status = gBS->HandleProtocol (Volume, &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
+  if (EFI_ERROR (Status) || Fs == NULL) {
+    FreePool (DevicePath);
+    return Status;
+  }
+  Root = NULL;
+  if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
+    FreePool (DevicePath);
+    return EFI_NOT_FOUND;
+  }
+  File = NULL;
+  Status = Root->Open (Root, &File, (CHAR16 *)Path, EFI_FILE_MODE_READ, 0);
+  if (!EFI_ERROR (Status)) {
+    Info     = NULL;
+    InfoSize = SIZE_OF_EFI_FILE_INFO + 256;
+    Info     = AllocateZeroPool (InfoSize);
+    if (Info != NULL &&
+        !EFI_ERROR (File->GetInfo (File, &gEfiFileInfoGuid, &InfoSize, Info)) &&
+        Info->FileSize > 0 && Info->FileSize <= (4 * 1024 * 1024)) {
+      ReadSize = (UINTN)Info->FileSize;
+      Buffer   = AllocatePool (ReadSize);
+      if (Buffer != NULL && !EFI_ERROR (File->Read (File, &ReadSize, Buffer))) {
+        Status = gBS->LoadImage (FALSE, Parent, DevicePath, Buffer, ReadSize, ImageHandle);
+      }
+      if (Buffer != NULL) {
+        FreePool (Buffer);
+      }
+    }
+    if (Info != NULL) {
+      FreePool (Info);
+    }
+    File->Close (File);
+  }
+  (VOID)Root->Close (Root);
+  FreePool (DevicePath);
+  return Status;
+}
+
+STATIC CONST CHAR16 *mMemPatchPaths[] = {
+  L"\\efisp\\MemPatchDrv.efi",
+  L"\\EFI\\Boot\\MemPatch.efi"
+};
+
 /*
  * Starts the resident patch driver from the volume this application was
  * loaded from. The driver hooks LoadImage/StartImage and rewrites the stock
@@ -197,51 +343,42 @@ WaitForVolumeUpKey (IN UINT32 TimeoutMs)
  * replaced. A missing driver is not fatal: the stock loader still boots, it
  * just will not accept a modified init_boot.
  */
+/* Loads the resident driver from the volume this menu runs from and leaves it
+   in boot services memory. A missing driver is not fatal: the stock loader
+   still boots, it just will not accept a modified init_boot. */
 STATIC
 VOID
 SfbInstallMemPatch (VOID)
 {
-  EFI_STATUS                       Status;
-  EFI_LOADED_IMAGE_PROTOCOL        *Self;
-  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
-  EFI_FILE_PROTOCOL                *Root;
-  EFI_FILE_PROTOCOL                *File;
-  EFI_DEVICE_PATH_PROTOCOL         *FilePath;
-  EFI_HANDLE                       DriverImage;
+  EFI_STATUS                 Status;
+  EFI_LOADED_IMAGE_PROTOCOL *Self;
+  EFI_HANDLE                 DriverImage;
+  UINTN                      Index;
 
   Self = NULL;
   if (EFI_ERROR (gBS->HandleProtocol (gImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Self)) ||
       Self == NULL || Self->DeviceHandle == NULL) {
     return;
   }
-  if (EFI_ERROR (gBS->HandleProtocol (Self->DeviceHandle, &gEfiSimpleFileSystemProtocolGuid,
-                                      (VOID **)&Fs)) || Fs == NULL) {
-    DEBUG ((EFI_D_ERROR, "SFB: MemPatch volume is unavailable\n"));
-    return;
+  if (!mSfbLogStarted) {
+    mSfbLogVolume  = Self->DeviceHandle;
+    mSfbLogStarted = TRUE;
+    SfbLogWrite ("[BOOT] BootMenu started\r\n", TRUE);
   }
-  Root = NULL;
-  if (EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
-    return;
-  }
-  File = NULL;
-  Status = Root->Open (Root, &File, L"\\EFI\\Boot\\MemPatch.efi", EFI_FILE_MODE_READ, 0);
-  if (EFI_ERROR (Status)) {
-    DEBUG ((EFI_D_ERROR, "SFB: MemPatch not found: %r\n", Status));
-    (VOID)Root->Close (Root);
-    return;
-  }
-  FilePath = NULL;
-  Status = gBS->HandleProtocol (File, &gEfiDevicePathProtocolGuid, (VOID **)&FilePath);
-  if (!EFI_ERROR (Status)) {
+
+  for (Index = 0; Index < ARRAY_SIZE (mMemPatchPaths); Index++) {
     DriverImage = NULL;
-    Status = gBS->LoadImage (FALSE, gImageHandle, FilePath, NULL, 0, &DriverImage);
-    if (!EFI_ERROR (Status)) {
-      Status = gBS->StartImage (DriverImage, NULL, NULL);
+    Status = SfbLoadDriver (Self->DeviceHandle, mMemPatchPaths[Index],
+                            gImageHandle, &DriverImage);
+    if (EFI_ERROR (Status)) {
+      SfbBootLog ("[MEMPATCH] load %s: %r\r\n", mMemPatchPaths[Index], Status);
+      continue;
     }
+    Status = gBS->StartImage (DriverImage, NULL, NULL);
+    SfbBootLog ("[MEMPATCH] start %s: %r\r\n", mMemPatchPaths[Index], Status);
+    return;
   }
-  DEBUG ((EFI_D_INFO, "SFB: MemPatch start: %r\n", Status));
-  (VOID)File->Close (File);
-  (VOID)Root->Close (Root);
+  SfbBootLog ("[MEMPATCH] driver unavailable: %r\r\n", Status);
 }
 
 EFI_STATUS EFIAPI  __attribute__ ( (no_sanitize ("safe-stack")))
@@ -252,6 +389,18 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
   UINT8      MenuRequested;
   UINT64     EntryStartedMs;
   UINT64     EnumerationStartedMs;
+  VOID       *SessionGuard;
+
+  SessionGuard = NULL;
+  if (!EFI_ERROR (gBS->LocateProtocol (&mSfbSessionGuardGuid, NULL, &SessionGuard))) {
+    DEBUG ((EFI_D_INFO, "SFB: boot menu already ran this boot, handing back\n"));
+    return EFI_WARN_STALE_DATA;
+  }
+  {
+    EFI_HANDLE  GuardHandle = NULL;
+    (VOID)gBS->InstallProtocolInterface (&GuardHandle, &mSfbSessionGuardGuid,
+                                         EFI_NATIVE_INTERFACE, NULL);
+  }
 
   EntryStartedMs = GetTimerCountms ();
 

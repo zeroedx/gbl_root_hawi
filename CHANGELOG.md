@@ -1,5 +1,13 @@
 # 更新日志
 
+## 2.0.1
+
+- 常驻驱动写完内存补丁后立即撤除 `LoadImage`/`StartImage` 钩子，避免固件后续调用跳进已失效的钩子代码（2.0.0 上 `Synchronous Exception` 的来源）。
+- 菜单加载驱动改用设备路径，裸加载被拒时回退到内存缓冲；按 `\efisp\MemPatchDrv.efi`、`\EFI\Boot\MemPatch.efi` 顺序尝试。
+- 新增 `MEMPATCH.LOG`（驱动，每次启动重写）与 `MEMPATCH.BOOT.LOG`（菜单），记录驱动加载结果、签名偏移与交接状态；qmcs 上存在 `MEMPATCH.OFF` 时驱动只扫描不写内存。
+- 菜单加入启动会话保护：同一次启动内被固件再次调用时直接交回，不再重复运行菜单与驱动。
+- 内存补丁范围仍只有原厂 `AvbSlotVerify` 放行逻辑：不替换原厂 LinuxLoader，不触碰 `keymaster`/RPMB，`android_esp` 保持原厂，QTVM 认证链完整执行。
+
 ## 2.0.0
 
 - 改用内存补丁方案：原厂 `bds.efi` 与 LinuxLoader 不再替换，启动菜单作为独立程序写入 qmcs。
